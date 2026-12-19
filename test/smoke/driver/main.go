@@ -5,8 +5,8 @@
 //
 //   - transports exercised: HTTP, H2C (clear-text) and HTTPS, HTTP2, HTTP3 (TLS; self-signed
 //     cert generated here, agent dials with -secure=false so it skips verification).
-//   - on the clear-text HTTP transport it also runs upload + download jobs; the upload is
-//     content-verified (agent writes to a local path this process then reads).
+//   - on the clear-text HTTP transport it also checks two initial URL paths and a live URL
+//     update, then runs upload + download jobs; the upload is content-verified.
 //
 // Exit code 0 means every transport passed; non-zero means at least one failed.
 package main
@@ -136,6 +136,11 @@ func runTransport(t transport, certPath, keyPath string) error {
 	o["Interface"] = lhost
 	o["Port"] = t.port
 	o["PSK"] = psk
+	path := "/"
+	if t.name == "HTTP" {
+		o["URLS"] = "/one,/two"
+		path = "/one"
+	}
 	if t.tls {
 		o["X509Cert"] = certPath
 		o["X509Key"] = keyPath
@@ -159,33 +164,11 @@ func runTransport(t transport, certPath, keyPath string) error {
 		_, _ = client.RemoveListener(dctx, &pb.ID{Id: lid})
 	}()
 
-	// Launch the agent.
-	preA := idSet(agentIDs(ctx))
-	url := fmt.Sprintf("%s://%s:%s/", t.scheme, lhost, t.port)
-	logPath := filepath.Join(workdir, "agent-"+strings.ToLower(t.name)+".log")
-	alog, _ := os.Create(logPath) // #nosec G304 - log path built under the test workdir
-	step("launching agent -> %s (log: %s)", url, logPath)
-	agent := exec.Command(agentBin, "-url", url, "-psk", psk, "-proto", t.agentProto, "-secure", "false", "-sleep", "1s") // #nosec G204 - local test binary
-	if alog != nil {
-		agent.Stdout, agent.Stderr = alog, alog
+	agentID, stopAgent, err := launchAgent(ctx, t, path)
+	if err != nil {
+		return err
 	}
-	if err = agent.Start(); err != nil {
-		return fmt.Errorf("start agent: %w", err)
-	}
-	defer func() { _ = agent.Process.Kill() }()
-
-	agentID := waitFor(ctx, func() (string, bool) {
-		for _, id := range agentIDs(ctx) {
-			if !preA[id] {
-				return id, true
-			}
-		}
-		return "", false
-	})
-	if agentID == "" {
-		return fmt.Errorf("agent never registered (see %s)", logPath)
-	}
-	step("agent registered: %s", agentID)
+	defer stopAgent()
 
 	// PWD on every transport.
 	if err = runJob(ctx, "pwd", agentID, func() (*pb.Message, error) {
@@ -202,8 +185,84 @@ func runTransport(t transport, certPath, keyPath string) error {
 		if err = downloadTest(ctx, agentID); err != nil {
 			return err
 		}
+		if err = pwdOnPath(ctx, t, "/two"); err != nil {
+			return err
+		}
+		resp, err := client.SetListenerOption(ctx, &pb.AgentCMD{ID: lid, Arguments: []string{"URLS", "/two,/three"}})
+		if err != nil || resp.GetError() {
+			return fmt.Errorf("SetListenerOption live URL update: %v %v", err, resp)
+		}
+		options, err := client.GetListenerOptions(ctx, &pb.ID{Id: lid})
+		if err != nil || options.GetOptions()["URLS"] != "/two,/three" {
+			return fmt.Errorf("reported URLS after update: %v %v", err, options)
+		}
+		if err = pwdOnPath(ctx, t, "/three"); err != nil {
+			return err
+		}
+		if _, err = client.SetListenerOption(ctx, &pb.AgentCMD{ID: lid, Arguments: []string{"URLS", "/two,,/three"}}); err == nil {
+			return fmt.Errorf("empty URL entry was accepted by SetListenerOption")
+		}
+		options, err = client.GetListenerOptions(ctx, &pb.ID{Id: lid})
+		if err != nil || options.GetOptions()["URLS"] != "/two,/three" {
+			return fmt.Errorf("reported URLS changed after rejected update: %v %v", err, options)
+		}
+		step("live URL update and rejected update verified")
 	}
 	return nil
+}
+
+// launchAgent starts a fresh agent on one route and waits for its registration.
+// The caller owns the returned stop function and uses the agent ID for jobs.
+func launchAgent(ctx context.Context, t transport, path string) (string, func(), error) {
+	preA := idSet(agentIDs(ctx))
+	url := fmt.Sprintf("%s://%s:%s%s", t.scheme, lhost, t.port, path)
+	routeName := strings.Trim(path, "/")
+	if routeName == "" {
+		routeName = "root"
+	}
+	logPath := filepath.Join(workdir, "agent-"+strings.ToLower(t.name)+"-"+routeName+".log")
+	alog, err := os.Create(logPath) // #nosec G304 - log path built under the test workdir
+	if err != nil {
+		return "", nil, fmt.Errorf("create agent log: %w", err)
+	}
+	step("launching agent -> %s (log: %s)", url, logPath)
+	agent := exec.Command(agentBin, "-url", url, "-psk", psk, "-proto", t.agentProto, "-secure", "false", "-sleep", "1s") // #nosec G204 - local test binary
+	agent.Stdout, agent.Stderr = alog, alog
+	if err := agent.Start(); err != nil {
+		_ = alog.Close()
+		return "", nil, fmt.Errorf("start agent: %w", err)
+	}
+	stop := func() {
+		_ = agent.Process.Kill()
+		_, _ = agent.Process.Wait()
+		_ = alog.Close()
+	}
+	agentID := waitFor(ctx, func() (string, bool) {
+		for _, id := range agentIDs(ctx) {
+			if !preA[id] {
+				return id, true
+			}
+		}
+		return "", false
+	})
+	if agentID == "" {
+		stop()
+		return "", nil, fmt.Errorf("agent never registered on %s (see %s)", path, logPath)
+	}
+	step("agent registered on %s: %s", path, agentID)
+	return agentID, stop, nil
+}
+
+// pwdOnPath proves that agent traffic on the route reaches the job handler.
+func pwdOnPath(ctx context.Context, t transport, path string) error {
+	agentID, stop, err := launchAgent(ctx, t, path)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	return runJob(ctx, "pwd on "+path, agentID, func() (*pb.Message, error) {
+		return client.PWD(ctx, &pb.ID{Id: agentID})
+	})
 }
 
 // uploadTest sends known content to a local destination path and verifies the agent wrote it.

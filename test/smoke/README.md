@@ -28,8 +28,11 @@ it creates a listener, launches the agent against it, waits for the agent to reg
 | HTTP3     | `HTTP3`             | `http3`        | https  |
 
 TLS transports use a self-signed cert the driver generates; the agent dials with `-secure=false`.
-On the clear-text HTTP transport it also runs `upload` (content-verified — the agent writes a file
-this process reads back) and `download`. Exit 0 means every transport passed.
+On the clear-text HTTP transport, agents register and complete jobs on both `/one` and `/two`.
+The driver then changes the running listener's `URLS` to `/two,/three` over gRPC and verifies an
+agent on `/three` completes a job without a restart. It also checks that a rejected URL list
+leaves the reported option unchanged. This transport runs `upload` (content-verified — the agent
+writes a file this process then reads) and `download`. Exit 0 means every transport passed.
 
 ## Notes for maintainers
 

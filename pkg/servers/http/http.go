@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	// X Packages
@@ -83,10 +84,56 @@ type Server struct {
 	udpConn   *net.UDPConn
 	x509Cert  string
 	x509Key   string
-	urls      []string
+	routes    *routeState // Shared by server copies and the active transport
 	psk       string
 	jwtKey    string        // A Base64 encoded 32-byte key used to sign JSON Web Tokens
 	jwtLeeway time.Duration // The amount of flexibility allowed in the JWT expiration time. Less than 0 disables checking JWT expiration
+}
+
+// routeSnapshot couples the reported URLs to the router built from them. It is
+// immutable after publication so requests and ConfiguredOptions each see a
+// complete update.
+type routeSnapshot struct {
+	urls []string       // Normalized patterns reported as URLS
+	mux  *http.ServeMux // Router built from exactly those patterns
+}
+
+// routeState is the stable transport handler; only its snapshot pointer changes.
+type routeState struct {
+	current atomic.Pointer[routeSnapshot] // Published snapshot shared by transport and server copies
+}
+
+// ServeHTTP selects one complete route snapshot for each incoming request.
+func (r *routeState) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	r.current.Load().mux.ServeHTTP(w, req)
+}
+
+// buildRoutes validates a candidate before it can replace the active routes.
+// ServeMux panics on invalid or conflicting patterns, so convert those panics
+// into option errors while the candidate is still unpublished.
+func buildRoutes(value string, handler http.HandlerFunc) (snapshot *routeSnapshot, err error) {
+	defer func() {
+		if problem := recover(); problem != nil {
+			snapshot = nil
+			err = fmt.Errorf("invalid URLS route: %v", problem)
+		}
+	}()
+	urls := strings.Split(value, ",")
+	mux := http.NewServeMux()
+	seen := make(map[string]bool, len(urls))
+	for i, url := range urls {
+		url = strings.TrimSpace(url)
+		if url == "" {
+			return nil, fmt.Errorf("URLS entry %d is empty", i+1)
+		}
+		if seen[url] {
+			return nil, fmt.Errorf("URLS contains duplicate route %q", url)
+		}
+		seen[url] = true
+		urls[i] = url
+		mux.HandleFunc(url, handler)
+	}
+	return &routeSnapshot{urls: urls, mux: mux}, nil
 }
 
 // TODO make this template a generic structure across all HTTP servers in the root
@@ -162,14 +209,6 @@ func New(options map[string]string) (Server, error) {
 		s.x509Key = key
 	}
 
-	// Parse URLs
-	urls, _ := options["URLS"]
-	if urls == "" {
-		s.urls = []string{"/"}
-	} else {
-		s.urls = strings.Split(urls, ",")
-	}
-
 	// Pre-Shared Key
 	s.psk, ok = options["PSK"]
 	if !ok {
@@ -201,6 +240,17 @@ func New(options map[string]string) (Server, error) {
 	if err != nil {
 		return s, fmt.Errorf("there was an error parsing the JWTLeeway duration %s: %s", leeway, err)
 	}
+	s.handler = &Handler{listener: s.id, jwtKey: jwt, jwtLeeway: s.jwtLeeway, psk: []byte(s.psk)}
+	urls, hasURLs := options["URLS"]
+	if !hasURLs {
+		urls = "/"
+	}
+	snapshot, err := buildRoutes(urls, s.handler.agentHandler)
+	if err != nil {
+		return s, err
+	}
+	s.routes = &routeState{}
+	s.routes.current.Store(snapshot)
 	return s, nil
 }
 
@@ -215,7 +265,7 @@ func (s *Server) ConfiguredOptions() map[string]string {
 	options["Protocol"] = s.ProtocolString()
 	options["Interface"] = s.iface
 	options["Port"] = fmt.Sprintf("%d", s.port)
-	options["URLS"] = strings.Join(s.urls, ",")
+	options["URLS"] = strings.Join(s.routes.current.Load().urls, ",")
 	options["JWTKey"] = s.jwtKey
 	options["JWTLeeway"] = s.jwtLeeway.String()
 
@@ -317,7 +367,11 @@ func (s *Server) SetOption(option string, value string) error {
 	case "psk":
 		s.handler.psk = []byte(value)
 	case "urls":
-		s.urls = strings.Split(value, ",")
+		snapshot, routeErr := buildRoutes(value, s.handler.agentHandler)
+		if routeErr != nil {
+			return routeErr
+		}
+		s.routes.current.Store(snapshot)
 	case "x509cert":
 		if s.protocol == servers.HTTPS || s.protocol == servers.HTTP2 {
 			s.x509Cert = option
@@ -465,27 +519,13 @@ func GetDefaultOptions(protocol int) map[string]string {
 	return options
 }
 
-// generateServer creates a new http.Server structure based on the configuration and assigns it to this package's Server structure
+// generateServer creates a transport with the stable routeState handler so URLS
+// updates do not write to a serving http.Server's Handler field.
 func (s *Server) generateServer() error {
 	// JWT
-	jwt, err := base64.StdEncoding.DecodeString(s.jwtKey)
+	_, err := base64.StdEncoding.DecodeString(s.jwtKey)
 	if err != nil {
 		return fmt.Errorf("there was an error base64 decoding the provided JWT Key %s: %s", s.jwtKey, err)
-	}
-
-	// Handler
-	s.handler = &Handler{
-		// Used to sign and encrypt JWT
-		listener:  s.id,
-		jwtKey:    jwt,
-		jwtLeeway: s.jwtLeeway,
-		psk:       []byte(s.psk),
-	}
-
-	// Add multiplexer handler for URLs
-	mux := http.NewServeMux()
-	for _, url := range s.urls {
-		mux.HandleFunc(url, s.handler.agentHandler)
 	}
 
 	// Add server
@@ -493,7 +533,7 @@ func (s *Server) generateServer() error {
 	case servers.HTTP, servers.HTTPS, servers.HTTP2:
 		s.transport = &http.Server{
 			Addr:              fmt.Sprintf("%s:%d", s.iface, s.port),
-			Handler:           mux,
+			Handler:           s.routes,
 			ReadTimeout:       30 * time.Second,
 			WriteTimeout:      30 * time.Second,
 			ReadHeaderTimeout: 30 * time.Second,
@@ -509,7 +549,7 @@ func (s *Server) generateServer() error {
 		protocols.SetUnencryptedHTTP2(true)
 		s.transport = &http.Server{
 			Addr:              fmt.Sprintf("%s:%d", s.iface, s.port),
-			Handler:           mux,
+			Handler:           s.routes,
 			Protocols:         protocols,
 			ReadTimeout:       10 * time.Second,
 			WriteTimeout:      10 * time.Second,
@@ -522,7 +562,7 @@ func (s *Server) generateServer() error {
 		s.transport = &http3.Server{
 			Addr:           fmt.Sprintf("%s:%d", s.iface, s.port),
 			Port:           s.port,
-			Handler:        mux,
+			Handler:        s.routes,
 			MaxHeaderBytes: 1 << 20,
 			//TLSConfig:      &tls.Config{Certificates: []tls.Certificate{*certificates}, MinVersion: tls.VersionTLS12},
 			QUICConfig: &quic.Config{
