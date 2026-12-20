@@ -83,7 +83,7 @@ func (p *helloProxy) serve() {
 	}
 }
 func (p *helloProxy) handle(in net.Conn) {
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	p.mu.Lock()
 	p.connections[in] = struct{}{}
 	p.mu.Unlock()
@@ -127,7 +127,7 @@ func (p *helloProxy) handle(in net.Conn) {
 	if err != nil {
 		return
 	}
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	_ = out.SetDeadline(time.Now().Add(15 * time.Second))
 	if _, err = out.Write(append(head, body...)); err != nil {
 		return
@@ -262,7 +262,7 @@ func main() {
 	if err != nil {
 		fatal("gRPC: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	rpc := pb.NewMerlinClient(conn)
 	registration, err := rpc.Register(ctx, &emptypb.Empty{})
 	if err != nil {
@@ -295,7 +295,9 @@ func main() {
 		fatal("port: %v", err)
 	}
 	port := actual.Addr().(*net.TCPAddr).Port
-	actual.Close()
+	if err = actual.Close(); err != nil {
+		fatal("release port: %v", err)
+	}
 	target := fmt.Sprintf("127.0.0.1:%d", port)
 	proxy, err := newProxy(target)
 	if err != nil {
@@ -337,7 +339,7 @@ func main() {
 	if err != nil {
 		fatal("agent log: %v", err)
 	}
-	defer log.Close()
+	defer func() { _ = log.Close() }()
 	maxretry := "5"
 	if *scenario == "below" || *scenario == "below-default-fails" {
 		maxretry = "2"
@@ -448,7 +450,10 @@ func main() {
 		done := make(chan error, 1)
 		go func() { done <- agent.Wait() }()
 		select {
-		case <-done:
+		case waitErr := <-done:
+			if waitErr != nil {
+				fatal("Agent exited with an error after failed default attempt: %v", waitErr)
+			}
 		case <-time.After(25 * time.Second):
 			fatal("Agent did not exit after failed default attempt")
 		}
