@@ -253,6 +253,9 @@ func main() {
 	if *agentBin == "" || *workdir == "" {
 		fatal("-agent and -workdir are required")
 	}
+	if filepath.Clean(*agentBin) != filepath.Join(filepath.Clean(*workdir), "agent") {
+		fatal("-agent must name the binary built in -workdir")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	unary := func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
@@ -347,6 +350,7 @@ func main() {
 	if *scenario == "zero" || *scenario == "disabled" || *scenario == "nonja3" {
 		maxretry = "0"
 	}
+	// #nosec G204 -- The smoke script builds this binary in its private work directory; the path is checked above.
 	agent := exec.CommandContext(ctx, *agentBin, "-url", url, "-psk", "merlin", "-proto", "https", "-secure", "false", "-sleep", "1s", "-maxretry", maxretry)
 	agent.Stdout = log
 	agent.Stderr = log
@@ -655,28 +659,34 @@ func certificate(dir string) (string, string, error) {
 	if e != nil {
 		return "", "", e
 	}
-	cert := filepath.Join(dir, "listener.crt")
-	key := filepath.Join(dir, "listener.key")
-	f, e := os.Create(cert)
+	f, e := os.CreateTemp(dir, "listener-*.crt")
 	if e != nil {
 		return "", "", e
 	}
+	cert := f.Name()
 	e = pem.Encode(f, &pem.Block{Type: "CERTIFICATE", Bytes: der})
-	_ = f.Close()
+	closeErr := f.Close()
 	if e != nil {
 		return "", "", e
+	}
+	if closeErr != nil {
+		return "", "", closeErr
 	}
 	b, e := x509.MarshalECPrivateKey(k)
 	if e != nil {
 		return "", "", e
 	}
-	f, e = os.OpenFile(key, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	f, e = os.CreateTemp(dir, "listener-*.key")
 	if e != nil {
 		return "", "", e
 	}
+	key := f.Name()
 	e = pem.Encode(f, &pem.Block{Type: "EC PRIVATE KEY", Bytes: b})
-	_ = f.Close()
-	return cert, key, e
+	closeErr = f.Close()
+	if e != nil {
+		return "", "", e
+	}
+	return cert, key, closeErr
 }
 func fatal(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "JA3 ROLLBACK FAIL: "+format+"\n", args...)
