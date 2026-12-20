@@ -218,6 +218,13 @@ func New(options map[string]string) (Server, error) {
 	var err error
 	var s Server
 	s.id = uuid.New()
+	if id := options["ID"]; id != "" {
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return Server{}, fmt.Errorf("invalid ID: %w", err)
+		}
+		s.id = parsed
+	}
 	s.runtime = &serverRuntime{state: Stopped}
 
 	// Protocol
@@ -284,7 +291,7 @@ func New(options map[string]string) (Server, error) {
 	// Key must be 32 bytes
 	jwt, err := base64.StdEncoding.DecodeString(options["JWTKey"])
 	if err != nil {
-		return s, fmt.Errorf("there was an error base64 decoding the provided JWT Key %s: %s", options["JWTKey"], err)
+		return s, fmt.Errorf("invalid JWTKey encoding: %w", err)
 	}
 	if len(jwt) != 32 {
 		return s, fmt.Errorf("the provided JWT key was %d bytes but must be 32 bytes", len(jwt))
@@ -445,12 +452,12 @@ func (s *Server) SetOption(option string, value string) error {
 		}
 		s.routes.current.Store(snapshot)
 	case "x509cert":
-		if s.protocol == servers.HTTPS || s.protocol == servers.HTTP2 {
-			s.x509Cert = option
+		if s.protocol == servers.HTTPS || s.protocol == servers.HTTP2 || s.protocol == servers.HTTP3 {
+			s.x509Cert = value
 		}
 	case "x509key":
-		if s.protocol == servers.HTTPS || s.protocol == servers.HTTP2 {
-			s.x509Key = option
+		if s.protocol == servers.HTTPS || s.protocol == servers.HTTP2 || s.protocol == servers.HTTP3 {
+			s.x509Key = value
 		}
 	default:
 		return fmt.Errorf("invalid option: %s", option)
@@ -709,7 +716,7 @@ func (s *Server) generateServer() error {
 	// JWT
 	_, err := base64.StdEncoding.DecodeString(s.jwtKey)
 	if err != nil {
-		return fmt.Errorf("there was an error base64 decoding the provided JWT Key %s: %s", s.jwtKey, err)
+		return fmt.Errorf("invalid JWTKey encoding: %w", err)
 	}
 
 	// Add server

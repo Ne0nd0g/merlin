@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- The server can load a protected configuration file with `-config` and automatically save successful listener creation, option changes, starts, stops, and deletion. Saved HTTP-family listeners resume agent traffic after restart; peer listener definitions and their IDs are restored.
+
 ### Fixed
 
 - Restarting an HTTP-family listener now rebinds its configured address, keeps its ID and routes, and reports startup failures instead of acknowledging a listener that cannot serve agents.

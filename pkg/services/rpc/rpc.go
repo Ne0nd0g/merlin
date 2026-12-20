@@ -36,6 +36,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -52,6 +53,7 @@ import (
 	"github.com/Ne0nd0g/merlin/v2/pkg/client/memory"
 	"github.com/Ne0nd0g/merlin/v2/pkg/client/message"
 	memoryMessage "github.com/Ne0nd0g/merlin/v2/pkg/client/message/memory"
+	"github.com/Ne0nd0g/merlin/v2/pkg/config"
 	"github.com/Ne0nd0g/merlin/v2/pkg/logging"
 	"github.com/Ne0nd0g/merlin/v2/pkg/modules/socks"
 	pb "github.com/Ne0nd0g/merlin/v2/pkg/rpc"
@@ -63,12 +65,15 @@ import (
 // Server is the structure used with the RPC service
 type Server struct {
 	pb.UnimplementedMerlinServer
-	messageChan  map[uuid.UUID]chan *pb.Message // messageChan is a channel of messages to send to the client
-	ls           listeners.ListenerService      // ls is the service used to interact with the Listeners service on the server
-	clientRepo   client.Repository              // clientRepo is the repository (data store) of CLI clients connected to the RPC server
-	messageRepo  message.Repository             // messageRepo is the repository (data store) of messages to send to connected CLI clients
-	agentService *agent.Service                 // agentService is the service used to interact with the Agents service on the server
-	jobService   *job.Service                   // jobService is the service used to interact with the agent Job service on the server
+	messageChan    map[uuid.UUID]chan *pb.Message // messageChan is a channel of messages to send to the client
+	ls             listeners.ListenerService      // ls is the service used to interact with the Listeners service on the server
+	clientRepo     client.Repository              // clientRepo is the repository (data store) of CLI clients connected to the RPC server
+	messageRepo    message.Repository             // messageRepo is the repository (data store) of messages to send to connected CLI clients
+	agentService   *agent.Service                 // agentService is the service used to interact with the Agents service on the server
+	jobService     *job.Service                   // jobService is the service used to interact with the agent Job service on the server
+	configMu       sync.Mutex                     // configMu serializes listener mutations and persistence
+	configPath     string                         // configPath is empty when file persistence is disabled
+	serverSettings config.ServerSettings          // serverSettings are the effective launch values saved with listeners
 
 }
 
@@ -290,7 +295,7 @@ func (s *Service) authentication(ctx context.Context, req interface{}, info *grp
 		return nil, fmt.Errorf("access denied")
 	}
 	if strings.Join(auth, "") != s.password {
-		slog.Debug("incoming connection context contained the wrong password", "password", auth, "Method", info.FullMethod, "Client", rpcClient)
+		slog.Debug("incoming connection context contained the wrong password", "Method", info.FullMethod, "Client", rpcClient)
 		slog.Warn("incoming connection context did not contain the correct password", "Method", info.FullMethod, "Client", rpcClient)
 		return nil, fmt.Errorf("access denied")
 	}
@@ -319,7 +324,7 @@ func (s *Service) authenticationStream(srv interface{}, stream grpc.ServerStream
 		return fmt.Errorf("access denied")
 	}
 	if strings.Join(auth, "") != s.password {
-		slog.Debug("incoming connection context contained the wrong password", "password", auth, "Method", info.FullMethod, "Client", rpcClient)
+		slog.Debug("incoming connection context contained the wrong password", "Method", info.FullMethod, "Client", rpcClient)
 		slog.Warn("incoming connection context did not contain the correct password", "Method", info.FullMethod, "Client", rpcClient)
 		return fmt.Errorf("access denied")
 	}

@@ -28,22 +28,26 @@ import (
 
 	// Internal
 	merlin "github.com/Ne0nd0g/merlin/v2/pkg"
+	"github.com/Ne0nd0g/merlin/v2/pkg/config"
 	"github.com/Ne0nd0g/merlin/v2/pkg/logging"
 	"github.com/Ne0nd0g/merlin/v2/pkg/modules/sharpgen"
+	"github.com/Ne0nd0g/merlin/v2/pkg/services/listeners"
 	"github.com/Ne0nd0g/merlin/v2/pkg/services/rpc"
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:50051", "The address to listen on for client connections")
-	password := flag.String("password", "merlin", "the password to for CLI RPC clients to connect to this server")
-	secure := flag.Bool("secure", false, "Require client TLS certificate verification")
-	tlsKey := flag.String("tlsKey", "", "TLS private key file path")
-	tlsCert := flag.String("tlsCert", "", "TLS certificate file path")
-	tlsCA := flag.String("tlsCA", "", "TLS Certificate Authority file path to verify client certificates")
-	debug := flag.Bool("debug", false, "Enable debug logging")
-	trace := flag.Bool("trace", false, "Enable trace logging")
-	extra := flag.Bool("extra", false, "Enable extra debug logging")
-	dotnetBin := flag.String("dotnetBin", "dotnet", "File path to the 'dotnet' executable used by the SharpGen module; defaults to 'dotnet' resolved from the server's PATH")
+	defaults := config.DefaultServerSettings()
+	addr := flag.String("addr", defaults.Addr, "The address to listen on for client connections")
+	password := flag.String("password", defaults.Password, "the password to for CLI RPC clients to connect to this server")
+	secure := flag.Bool("secure", defaults.Secure, "Require client TLS certificate verification")
+	tlsKey := flag.String("tlsKey", defaults.TLSKey, "TLS private key file path")
+	tlsCert := flag.String("tlsCert", defaults.TLSCert, "TLS certificate file path")
+	tlsCA := flag.String("tlsCA", defaults.TLSCA, "TLS Certificate Authority file path to verify client certificates")
+	debug := flag.Bool("debug", defaults.Debug, "Enable debug logging")
+	trace := flag.Bool("trace", defaults.Trace, "Enable trace logging")
+	extra := flag.Bool("extra", defaults.Extra, "Enable extra debug logging")
+	dotnetBin := flag.String("dotnetBin", defaults.DotNetBin, "File path to the 'dotnet' executable used by the SharpGen module; defaults to 'dotnet' resolved from the server's PATH")
+	configPath := flag.String("config", "", "Read and automatically save server and listener configuration at this path")
 	v := flag.Bool("version", false, "Print the version number and exit")
 	flag.Parse()
 
@@ -52,25 +56,69 @@ func main() {
 		return
 	}
 
+	settings := defaults
+	document := config.NewDocument(defaults)
+	configExists := false
+	if *configPath != "" {
+		defaultsService := listeners.NewListenerService()
+		var err error
+		document, configExists, err = config.Load(*configPath, defaults, defaultsService.DefaultOptions)
+		if err != nil {
+			log.Fatal(err)
+		}
+		settings = document.Server
+	}
+	// Only flags the operator supplied override the configuration file. A later save
+	// records these effective values, without making dotnetBin mutable over RPC.
+	flag.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "addr":
+			settings.Addr = *addr
+		case "password":
+			settings.Password = *password
+		case "secure":
+			settings.Secure = *secure
+		case "tlsKey":
+			settings.TLSKey = *tlsKey
+		case "tlsCert":
+			settings.TLSCert = *tlsCert
+		case "tlsCA":
+			settings.TLSCA = *tlsCA
+		case "debug":
+			settings.Debug = *debug
+		case "trace":
+			settings.Trace = *trace
+		case "extra":
+			settings.Extra = *extra
+		case "dotnetBin":
+			settings.DotNetBin = *dotnetBin
+		}
+	})
+
 	// Configure the SharpGen module's dotnet executable path. This is a server-launch setting only;
 	// it is deliberately not exposed as a gRPC/operator option (GHSA-gmq6-43v4-9vrv).
-	sharpgen.SetDotNetBin(*dotnetBin)
+	sharpgen.SetDotNetBin(settings.DotNetBin)
 
 	// Set the logging level
-	if *extra {
+	if settings.Extra {
 		logging.SetLevel(logging.LevelExtraDebug)
-	} else if *trace {
+	} else if settings.Trace {
 		logging.SetLevel(logging.LevelTrace)
-	} else if *debug {
+	} else if settings.Debug {
 		logging.SetLevel(logging.LevelDebug)
 	}
 
 	// Get the RPC service
-	service, err := rpc.NewRPCService(*password, *secure, *tlsCert, *tlsKey, *tlsCA)
+	service, err := rpc.NewRPCService(settings.Password, settings.Secure, settings.TLSCert, settings.TLSKey, settings.TLSCA)
 	if err != nil {
 		log.Fatal(err)
 	}
-	err = service.Run(*addr)
+	if *configPath != "" {
+		if err = service.Configure(*configPath, document, settings, configExists); err != nil {
+			log.Fatal(err)
+		}
+	}
+	err = service.Run(settings.Addr)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -25,6 +25,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	// 3rd Party
@@ -41,9 +42,14 @@ import (
 
 // CreateListener instantiates a new Listener on the RPC server
 func (s *Server) CreateListener(ctx context.Context, in *pb.Options) (msg *pb.Message, err error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
+	slog.Log(context.Background(), logging.LevelTrace, "creating listener", "context", ctx)
 	// Create the listener
-	listener, err := s.ls.NewListener(in.Options)
+	var listener l2.Listener
+	err = s.durableMutation(func() error {
+		var createErr error
+		listener, createErr = s.ls.NewListener(in.Options)
+		return createErr
+	})
 	if err != nil {
 		err = fmt.Errorf("there was an error creating the listener: %s", err)
 		return
@@ -174,7 +180,7 @@ func (s *Server) RemoveListener(ctx context.Context, id *pb.ID) (msg *pb.Message
 		slog.Error(err.Error())
 		return
 	}
-	err = s.ls.Remove(listenerID)
+	err = s.durableMutation(func() error { return s.ls.Remove(listenerID) })
 	if err != nil {
 		err = fmt.Errorf("there was an error removing listener %s: %s", listenerID, err)
 		slog.Error(err.Error())
@@ -194,7 +200,9 @@ func (s *Server) RestartListener(ctx context.Context, id *pb.ID) (msg *pb.Messag
 		slog.Error(err.Error())
 		return
 	}
+	s.configMu.Lock()
 	err = s.ls.Restart(listenerID)
+	s.configMu.Unlock()
 	if err != nil {
 		err = fmt.Errorf("there was an error restarting listener %s: %s", listenerID, err)
 		slog.Error(err.Error())
@@ -213,9 +221,9 @@ func (s *Server) Servers(ctx context.Context, e *emptypb.Empty) (*pb.Slice, erro
 
 // SetListenerOption modifies a configurable listener option on the RPC server
 func (s *Server) SetListenerOption(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
+	slog.Log(context.Background(), logging.LevelTrace, "setting listener option", "context", ctx)
 	if len(in.Arguments) < 2 {
-		err = fmt.Errorf("the SetListenerOption RPC call requires at least two arguments, have (%d): %s", len(in.Arguments), in.Arguments)
+		err = fmt.Errorf("the SetListenerOption RPC call requires at least two arguments, have %d", len(in.Arguments))
 		slog.Error(err.Error())
 		return
 	}
@@ -228,13 +236,17 @@ func (s *Server) SetListenerOption(ctx context.Context, in *pb.AgentCMD) (msg *p
 		return
 	}
 
-	err = s.ls.SetOption(listenerID, in.Arguments[0], in.Arguments[1])
+	err = s.durableMutation(func() error { return s.ls.SetOption(listenerID, in.Arguments[0], in.Arguments[1]) })
 	if err != nil {
 		err = fmt.Errorf("there was an error setting the listener option: %s", err)
 		slog.Error(err.Error())
 		return
 	}
-	msg = NewPBSuccessMessage(fmt.Sprintf("set %s to: %s", in.Arguments[0], in.Arguments[1]))
+	value := in.Arguments[1]
+	if strings.EqualFold(in.Arguments[0], "PSK") || strings.EqualFold(in.Arguments[0], "JWTKey") {
+		value = "[redacted]"
+	}
+	msg = NewPBSuccessMessage(fmt.Sprintf("set %s to: %s", in.Arguments[0], value))
 	return
 }
 
@@ -251,7 +263,7 @@ func (s *Server) StartListener(ctx context.Context, id *pb.ID) (msg *pb.Message,
 	}
 
 	// Start the listener
-	err = s.ls.Start(listenerID)
+	err = s.durableMutation(func() error { return s.ls.Start(listenerID) })
 	if err != nil {
 		msg = NewPBErrorMessage(err)
 		err = nil
@@ -298,7 +310,7 @@ func (s *Server) StopListener(ctx context.Context, id *pb.ID) (msg *pb.Message, 
 		return
 	}
 
-	err = s.ls.Stop(listenerID)
+	err = s.durableMutation(func() error { return s.ls.Stop(listenerID) })
 	if err != nil {
 		err = fmt.Errorf("there was an error stopping listener %s: %s", listenerID, err)
 		slog.Error(err.Error())

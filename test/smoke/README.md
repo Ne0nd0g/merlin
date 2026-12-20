@@ -36,6 +36,17 @@ writes a file this process then reads) and `download`. Exit 0 means every transp
 
 ## Notes for maintainers
 
+The configuration restart regression is `test/smoke/config/run.sh`. It builds the local server,
+creates all five HTTP transports and a TCP peer listener over TLS gRPC, stops the process, then
+checks their IDs, options, and running states after a second process starts with the same `-config`
+file. The HTTP3 listener remains stopped. Set `MODE=baseline`
+to run without `-config`; the final check should fail because listeners are in memory only.
+The second launch overrides the saved gRPC address and checks that the next successful listener
+save records the effective address. The check also runs agent jobs on every restored HTTP-family
+transport and both restored HTTP routes,
+tests each listener mutation's file update, and verifies failed start and save operations preserve
+the previous file.
+
 - The gRPC server always serves TLS (self-signed); clients dial TLS with `InsecureSkipVerify` when
   not in secure mode. Auth is an `authorization: <password>` metadata header on every call.
 - Job status strings: `Created` → `Sent` → `Returned` → `Complete`.

@@ -155,6 +155,7 @@ func NewHTTPListener(server servers.ServerInterface, options map[string]string) 
 // DefaultOptions returns a map of configurable listener options that will subsequently be passed to the NewHTTPListener function
 func DefaultOptions() map[string]string {
 	options := make(map[string]string)
+	options["ID"] = ""
 	options["Name"] = "My HTTP Listener"
 	options["Authenticator"] = "OPAQUE"
 	options["Description"] = "Default HTTP Listener"
@@ -189,10 +190,11 @@ func (l *Listener) ConfiguredOptions() map[string]string {
 	options["Name"] = l.name
 	options["Description"] = l.description
 	options["Authenticator"] = l.auth.String()
-	options["Transforms"] = ""
+	transforms := make([]string, 0, len(l.transformers))
 	for _, transform := range l.transformers {
-		options["Transforms"] += fmt.Sprintf("%s,", transform)
+		transforms = append(transforms, fmt.Sprint(transform))
 	}
+	options["Transforms"] = strings.Join(transforms, ",")
 	// PSK is stored in l.PSK as a sha256 hash of the passed in clear-text PSK
 	options["PSK"] = l.options["PSK"]
 	return options

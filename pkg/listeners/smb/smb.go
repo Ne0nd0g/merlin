@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 
 	// 3rd Party
 	"github.com/google/uuid"
@@ -55,6 +56,7 @@ import (
 
 // Listener is an aggregate structure that implements the Listener interface
 type Listener struct {
+	state        *atomic.Int32                // Shared by repository copies; 0 created, 1 running, 2 stopped.
 	id           uuid.UUID                    // id is the Listener's unique identifier
 	auth         authenticators.Authenticator // auth is the process or method to authenticate Agents
 	transformers []transformer.Transformer    // transformers is a list of transformers to encode and encrypt Agent messages
@@ -68,13 +70,14 @@ type Listener struct {
 
 // NewSMBListener is a factory that creates and returns a Listener aggregate that implements the Listener interface
 func NewSMBListener(options map[string]string) (listener Listener, err error) {
+	listener.state = &atomic.Int32{}
 	// Create and set the listener's ID
 	id, ok := options["ID"]
 	if ok {
 		if id != "" {
 			listener.id, err = uuid.Parse(id)
 			if err != nil {
-				listener.id = uuid.New()
+				return listener, fmt.Errorf("invalid ID: %w", err)
 			}
 		} else {
 			listener.id = uuid.New()
@@ -216,13 +219,15 @@ func (l *Listener) Authenticator() authenticators.Authenticator {
 func (l *Listener) ConfiguredOptions() (options map[string]string) {
 	options = make(map[string]string)
 	options["ID"] = l.id.String()
+	options["Protocol"] = "SMB"
 	options["Name"] = l.name
 	options["Description"] = l.description
 	options["Authenticator"] = l.auth.String()
-	options["Transforms"] = ""
+	transforms := make([]string, 0, len(l.transformers))
 	for _, transform := range l.transformers {
-		options["Transforms"] += fmt.Sprintf("%s,", transform)
+		transforms = append(transforms, fmt.Sprint(transform))
 	}
+	options["Transforms"] = strings.Join(transforms, ",")
 	options["PSK"] = l.options["PSK"]
 	options["Pipe"] = l.pipe
 	return options
@@ -418,10 +423,28 @@ func (l *Listener) SetOption(option string, value string) error {
 	return nil
 }
 
-// Status returns the status of the embedded server's state, required to implement the Listener interface.
-// UDP Listeners do not have an embedded server and therefore returns a static "Created"
+// Status returns the peer listener's desired lifecycle state.
 func (l *Listener) Status() string {
-	return "Created"
+	if l.state == nil {
+		return "Created"
+	}
+	switch l.state.Load() {
+	case 1:
+		return "Running"
+	case 2:
+		return "Stopped"
+	default:
+		return "Created"
+	}
+}
+
+// SetRunning records the peer listener's desired state without opening a socket.
+func (l *Listener) SetRunning(running bool) {
+	if running {
+		l.state.Store(1)
+	} else {
+		l.state.Store(2)
+	}
 }
 
 // Transformers returns a list of transforms the lister is configured to use

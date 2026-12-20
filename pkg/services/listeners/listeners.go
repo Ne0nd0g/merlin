@@ -97,10 +97,46 @@ func WithUDPMemoryListenerRepository() udp.Repository {
 // NewListener is a factory that takes in a map of options used to configure a Listener, adds the Listener to its
 // respective repository, and returns a copy created Listener object
 func (ls *ListenerService) NewListener(options map[string]string) (listener listeners.Listener, er error) {
+	if options["ID"] != "" {
+		switch strings.ToLower(options["Protocol"]) {
+		case "http", "https", "http2", "h2c", "http3":
+			// RPC creation historically assigned HTTP IDs even when an ID was
+			// supplied. Keep that behavior; only file restoration owns saved IDs.
+			copyOptions := make(map[string]string, len(options))
+			for key, value := range options {
+				copyOptions[key] = value
+			}
+			copyOptions["ID"] = ""
+			options = copyOptions
+		}
+	}
+	return ls.newListener(options)
+}
+
+// NewRestoredListener creates a listener from a trusted, validated configuration snapshot.
+// Unlike RPC creation, it accepts the stable ID stored in the configuration file.
+func (ls *ListenerService) NewRestoredListener(options map[string]string) (listeners.Listener, error) {
+	return ls.newListener(options)
+}
+
+func (ls *ListenerService) newListener(options map[string]string) (listener listeners.Listener, er error) {
 	// Determine the infrastructure layer server
 	if _, ok := options["Protocol"]; !ok {
 		return nil, fmt.Errorf("pkg/services/listeners.NewListener(): the options map did not contain the \"Protocol\" key")
 	}
+	defaults, err := ls.DefaultOptions(options["Protocol"])
+	if err != nil {
+		return nil, err
+	}
+	for key := range options {
+		if _, ok := defaults[key]; !ok {
+			return nil, fmt.Errorf("unsupported %s listener option %s", options["Protocol"], key)
+		}
+	}
+	for key, value := range options {
+		defaults[key] = value
+	}
+	options = defaults
 
 	switch strings.ToLower(options["Protocol"]) {
 	//case servers.HTTP, servers.HTTPS, servers.H2C, servers.HTTP2, servers.HTTP3:
@@ -116,11 +152,13 @@ func (ls *ListenerService) NewListener(options map[string]string) (listener list
 		// Create a new HTTP Listener
 		hListener, err := http.NewHTTPListener(&hServer, options)
 		if err != nil {
+			ls.httpServerRepo.Remove(hServer.ID())
 			return nil, fmt.Errorf("pkg/services/listeners.NewListener(): %s", err)
 		}
 		// Store the HTTP Listener
 		err = ls.httpRepo.Add(hListener)
 		if err != nil {
+			ls.httpServerRepo.Remove(hServer.ID())
 			return nil, fmt.Errorf("pkg/services/listeners.NewListener(): %s", err)
 		}
 		slog.Info("Create new listener", "protocol", hServer.ProtocolString(), "address", hServer.Addr(), "name", hListener.Name(), "id", hListener.ID(), "authenticator", hListener.Authenticator().String(), "transforms", fmt.Sprintf("%+v", hListener.Transformers()))
@@ -380,15 +418,18 @@ func (ls *ListenerService) Remove(id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	// Stop the server before removing it but don't handle any errors
-	server := *listener.Server()
-	err = server.Stop()
-	if err != nil {
-		return err
+	if listener.Server() != nil {
+		if err := (*listener.Server()).Stop(); err != nil {
+			return err
+		}
 	}
 	switch listener.Protocol() {
 	case listeners.HTTP:
-		return ls.httpRepo.RemoveByID(id)
+		if err := ls.httpRepo.RemoveByID(id); err != nil {
+			return err
+		}
+		ls.httpServerRepo.Remove(id)
+		return nil
 	case listeners.SMB:
 		return ls.smbRepo.RemoveByID(id)
 	case listeners.TCP:
@@ -477,11 +518,14 @@ func (ls *ListenerService) Start(id uuid.UUID) error {
 		}
 		return nil
 	case listeners.SMB:
+		listener.(*smb.Listener).SetRunning(true)
 		return nil
 	case listeners.TCP:
 		// Nothing to do, there is not an infrastructure layer server to start for the TCP listener
+		listener.(*tcp.Listener).SetRunning(true)
 		return nil
 	case listeners.UDP:
+		listener.(*udp.Listener).SetRunning(true)
 		return nil
 	default:
 		return fmt.Errorf("pkg/services/listeners.Start(): unhandled listener protocol: %d", listener.Protocol())
@@ -500,6 +544,14 @@ func (ls *ListenerService) Stop(id uuid.UUID) error {
 	if listener.Protocol() == listeners.HTTP {
 		server := *listener.Server()
 		return server.Stop()
+	}
+	switch listener.Protocol() {
+	case listeners.SMB:
+		listener.(*smb.Listener).SetRunning(false)
+	case listeners.TCP:
+		listener.(*tcp.Listener).SetRunning(false)
+	case listeners.UDP:
+		listener.(*udp.Listener).SetRunning(false)
 	}
 	return nil
 }

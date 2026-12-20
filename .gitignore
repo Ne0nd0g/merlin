@@ -1,6 +1,7 @@
 .DS_STORE
 data/agents
 data/temp
+data/config
 data/log
 .idea/
 .vscode
