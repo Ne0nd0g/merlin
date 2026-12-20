@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
-- The server can load a protected configuration file with `-config` and automatically save successful listener creation, option changes, starts, stops, and deletion. Saved HTTP-family listeners resume agent traffic after restart; peer listener definitions and their IDs are restored.
+- The server can load a protected configuration file with `-config` and automatically save successful listener creation, option changes, starts, stops, and deletion. Saved HTTP-family listeners resume agent traffic after restart; peer listener definitions and their IDs are restored. Thanks to @k33pn3xtlvl for proposing server-side listener persistence in [PR #154](https://github.com/Ne0nd0g/merlin/pull/154).
 
 ### Fixed
 
