@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"sync"
 
 	// 3rd Party
 	"github.com/google/uuid"
@@ -54,6 +55,10 @@ type ListenerService struct {
 	tcpRepo        tcp.Repository
 	udpRepo        udp.Repository
 }
+
+// lifecycleMu serializes listener lifecycle and option RPCs against the shared
+// in-memory repositories, so a stop cannot close a restart's new transport.
+var lifecycleMu sync.Mutex
 
 // NewListenerService is a factory to create and return a ListenerService
 func NewListenerService() (ls ListenerService) {
@@ -369,6 +374,8 @@ func (ls *ListenerService) ListenersByType(protocol int) (listenerList []listene
 
 // Remove deletes the Listener from its repository
 func (ls *ListenerService) Remove(id uuid.UUID) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	listener, err := ls.Listener(id)
 	if err != nil {
 		return err
@@ -393,24 +400,44 @@ func (ls *ListenerService) Remove(id uuid.UUID) error {
 	}
 }
 
-// Restart terminates a Listener's embedded Server object (if applicable) and then starts it again
+// startHTTPServer waits for the built-in HTTP transport to enter service.
+func startHTTPServer(server servers.ServerInterface) error {
+	ready, ok := server.(interface{ StartReady() error })
+	if !ok {
+		return fmt.Errorf("HTTP server %T cannot report startup readiness", server)
+	}
+	return ready.StartReady()
+}
+
+// Restart stops and rebinds a listener's infrastructure server before returning.
 func (ls *ListenerService) Restart(id uuid.UUID) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	// Get the listener
 	listener, err := ls.Listener(id)
 	if err != nil {
 		return fmt.Errorf("pkg/services/listeners.Restart(): %s", err)
 	}
-	server := *listener.Server()
-	err = server.Stop()
-	if err != nil {
-		return fmt.Errorf("pkg/services/listeners.Restart(): %s", err)
+	if listener.Protocol() != listeners.HTTP {
+		return nil // Peer-to-peer listeners have no infrastructure server.
 	}
-	go server.Start()
+	server := *listener.Server()
+	if err = server.Stop(); err != nil {
+		return fmt.Errorf("stop listener %s: %w", id, err)
+	}
+	if err = server.Listen(); err != nil {
+		return fmt.Errorf("rebind listener %s: %w", id, err)
+	}
+	if err = startHTTPServer(server); err != nil {
+		return fmt.Errorf("start listener %s: %w", id, err)
+	}
 	return nil
 }
 
 // SetOption updates an existing Listener's configurable option with the value provided
 func (ls *ListenerService) SetOption(id uuid.UUID, option, value string) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	listener, err := ls.Listener(id)
 	if err != nil {
 		return err
@@ -431,6 +458,8 @@ func (ls *ListenerService) SetOption(id uuid.UUID, option, value string) error {
 
 // Start initiates the Listener's embedded Server object (if applicable) to start listening and responding to Agent communications
 func (ls *ListenerService) Start(id uuid.UUID) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	// Get the listener
 	listener, err := ls.Listener(id)
 	if err != nil {
@@ -443,8 +472,9 @@ func (ls *ListenerService) Start(id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		// Start() does not return until the transport server is killed and therefore must be run in a go routine
-		go server.Start()
+		if err = startHTTPServer(server); err != nil {
+			return err
+		}
 		return nil
 	case listeners.SMB:
 		return nil
@@ -460,6 +490,8 @@ func (ls *ListenerService) Start(id uuid.UUID) error {
 
 // Stop terminates the Listener's embedded Server object (if applicable) to stop it listening for incoming Agent messages
 func (ls *ListenerService) Stop(id uuid.UUID) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	// Get the listener
 	listener, err := ls.Listener(id)
 	if err != nil {

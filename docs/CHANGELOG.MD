@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Restarting an HTTP-family listener now rebinds its configured address, keeps its ID and routes, and reports startup failures instead of acknowledging a listener that cannot serve agents.
 - HTTP-family listeners now apply valid `URLS` changes to the next request without a restart, and reject invalid route lists without changing active routes.
 
 ## 2.1.4 - 2025-04-17

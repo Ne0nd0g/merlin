@@ -57,7 +57,7 @@ func TestRunningRoutesUpdate(t *testing.T) {
 				t.Fatal(err)
 			}
 			var handler http.Handler
-			switch transport := s.transport.(type) {
+			switch transport := s.runtime.transport.(type) {
 			case *http.Server:
 				handler = transport.Handler
 			case *http3.Server:
@@ -119,7 +119,7 @@ func TestRouteValidationAtConstruction(t *testing.T) {
 	if err := s.generateServer(); err != nil {
 		t.Fatal(err)
 	}
-	if got := routeStatus(t, s.transport.(*http.Server).Handler, "/base/child"); got != http.StatusUnauthorized {
+	if got := routeStatus(t, s.runtime.transport.(*http.Server).Handler, "/base/child"); got != http.StatusUnauthorized {
 		t.Fatalf("trailing slash route: got %d, want %d", got, http.StatusUnauthorized)
 	}
 }

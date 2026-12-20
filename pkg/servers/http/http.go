@@ -24,6 +24,7 @@ import (
 	// Standard
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -33,6 +34,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -40,7 +42,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
-	"golang.org/x/sync/errgroup"
+	"golang.org/x/net/ipv4"
 
 	// Internal
 	"github.com/Ne0nd0g/merlin/v2/pkg/client/message"
@@ -76,18 +78,76 @@ type Server struct {
 	id        uuid.UUID // Unique identifier for the Server object
 	iface     string    // The network adapter interface the server will listen on
 	handler   *Handler
-	port      int // The port the server will listen on
-	protocol  int // The protocol (i.e., HTTP/2 or HTTP/3) the server will use from the servers' package
-	state     int
-	transport interface{} // The server, or transport, that will be used to send and receive traffic
-	listener  net.Listener
-	udpConn   *net.UDPConn
+	port      int            // The port the server will listen on
+	protocol  int            // The protocol (i.e., HTTP/2 or HTTP/3) the server will use from the servers' package
+	runtime   *serverRuntime // Shared by copies; owns the active transport and its socket
 	x509Cert  string
 	x509Key   string
 	routes    *routeState // Shared by server copies and the active transport
 	psk       string
 	jwtKey    string        // A Base64 encoded 32-byte key used to sign JSON Web Tokens
 	jwtLeeway time.Duration // The amount of flexibility allowed in the JWT expiration time. Less than 0 disables checking JWT expiration
+}
+
+// serverRuntime serializes transport transitions and tracks the serve loop that
+// must exit before a restart can bind the same address again.
+type serverRuntime struct {
+	sync.Mutex
+	state     int          // Reported lifecycle state of the active transport
+	transport interface{}  // Fresh http.Server or http3.Server for each bind
+	listener  net.Listener // Owned TCP socket, closed before a rebind
+	udpConn   *net.UDPConn // Owned UDP socket; http3.Server.Close does not close it
+	done      chan error   // Closed after the serve loop exits
+	stopping  bool         // Distinguishes an intentional close from a serve failure
+}
+
+// readyListener signals when net/http reaches its accept loop, after TLS setup.
+type readyListener struct {
+	net.Listener
+	once  sync.Once     // Only the first Accept acknowledges startup
+	ready chan struct{} // Signals that net/http entered its accept loop
+}
+
+// Accept acknowledges startup when net/http reaches the bound socket.
+func (l *readyListener) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.ready) })
+	return l.Listener.Accept()
+}
+
+// readyPacketConn signals after quic-go reads from its bound UDP socket. It
+// embeds UDPConn so quic-go retains its batched UDP and ECN handling.
+type readyPacketConn struct {
+	*net.UDPConn
+	batch *ipv4.PacketConn // Preserves quic-go's batch read path
+	once  sync.Once        // Only the first successful read acknowledges startup
+	ready chan struct{}    // Signals that quic-go can read packets
+}
+
+// ReadFrom acknowledges startup after a packet is read without a socket error.
+func (c *readyPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	n, addr, err := c.UDPConn.ReadFrom(p)
+	if err == nil {
+		c.once.Do(func() { close(c.ready) })
+	}
+	return n, addr, err
+}
+
+// ReadMsgUDP acknowledges startup on quic-go's optimized UDP read path.
+func (c *readyPacketConn) ReadMsgUDP(p, oob []byte) (int, int, int, *net.UDPAddr, error) {
+	n, oobn, flags, addr, err := c.UDPConn.ReadMsgUDP(p, oob)
+	if err == nil {
+		c.once.Do(func() { close(c.ready) })
+	}
+	return n, oobn, flags, addr, err
+}
+
+// ReadBatch acknowledges startup on quic-go's batched UDP read path.
+func (c *readyPacketConn) ReadBatch(messages []ipv4.Message, flags int) (int, error) {
+	n, err := c.batch.ReadBatch(messages, flags)
+	if err == nil && n > 0 {
+		c.once.Do(func() { close(c.ready) })
+	}
+	return n, err
 }
 
 // routeSnapshot couples the reported URLs to the router built from them. It is
@@ -158,7 +218,7 @@ func New(options map[string]string) (Server, error) {
 	var err error
 	var s Server
 	s.id = uuid.New()
-	s.state = Stopped
+	s.runtime = &serverRuntime{state: Stopped}
 
 	// Protocol
 	proto, ok := options["Protocol"]
@@ -288,33 +348,45 @@ func (s *Server) Interface() string {
 
 // Listen creates a TCP network listener on the server's network interface and port
 func (s *Server) Listen() (err error) {
+	r := s.runtime
+	r.Lock()
+	defer r.Unlock()
+	if r.transport != nil {
+		return fmt.Errorf("the %s server on %s:%d already has a bound transport", s.ProtocolString(), s.iface, s.port)
+	}
 	err = s.generateServer()
 	if err != nil {
 		err = fmt.Errorf("there was an error generating a new %s server: %s", s, err)
+		r.transport = nil
+		r.state = Error
 		slog.Error(err.Error())
 		return
 	}
 
 	if s.protocol != servers.HTTP3 {
-		s.listener, err = net.Listen("tcp", fmt.Sprintf("%s:%d", s.iface, s.port))
+		r.listener, err = net.Listen("tcp", fmt.Sprintf("%s:%d", s.iface, s.port))
 		if err != nil {
-			err = fmt.Errorf("there was an error creating a listener for the %s server: %s", s, err)
+			r.transport = nil
+			r.state = Error
+			err = fmt.Errorf("bind TCP %s for %s server: %w", s.Addr(), s, err)
 			slog.Error(err.Error())
 			return
 		}
 	} else {
-		s.udpConn, err = net.ListenUDP("udp", &net.UDPAddr{
+		r.udpConn, err = net.ListenUDP("udp", &net.UDPAddr{
 			IP:   net.ParseIP(s.iface),
 			Port: s.port,
 			Zone: "",
 		})
 		if err != nil {
-			err = fmt.Errorf("there was an error creating a listener for the %s server: %s", s, err)
+			r.transport = nil
+			r.state = Error
+			err = fmt.Errorf("bind UDP %s for %s server: %w", s.Addr(), s, err)
 			slog.Error(err.Error())
 			return
 		}
 	}
-
+	r.state = Stopped
 	return
 }
 
@@ -386,75 +458,187 @@ func (s *Server) SetOption(option string, value string) error {
 	return nil
 }
 
-// Start function starts the HTTP server and listens for incoming connections
-// This function does not return unless there is an error and should be called as Go routine
+// Start serves the bound transport until it stops. The listener service uses
+// StartReady when it needs a synchronous startup result for an RPC.
 func (s *Server) Start() {
-	var g errgroup.Group
+	if err := s.StartReady(); err != nil {
+		slog.Error("HTTP listener startup failed", "address", s.Addr(), "error", err)
+		return
+	}
+	r := s.runtime
+	r.Lock()
+	done := r.done
+	r.Unlock()
+	if done != nil {
+		<-done
+	}
+}
 
-	// Catch Panic
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Error(fmt.Sprintf("The %s server on %s:%d paniced:\r\n%v+\r\n", s.ProtocolString(), s.iface, s.port, r.(error)))
+// StartReady serves the bound transport and returns after its accept or read
+// loop is active. An immediate serve failure is returned to the caller.
+func (s *Server) StartReady() error {
+	r := s.runtime
+	r.Lock()
+	if r.transport == nil || (r.listener == nil && r.udpConn == nil) {
+		r.Unlock()
+		return fmt.Errorf("the %s server on %s has not bound a transport", s.ProtocolString(), s.Addr())
+	}
+	if r.done != nil {
+		r.Unlock()
+		return fmt.Errorf("the %s server on %s is already serving", s.ProtocolString(), s.Addr())
+	}
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	r.done = done
+	transport, listener, udpConn := r.transport, r.listener, r.udpConn
+	protocol, cert, key := s.protocol, s.x509Cert, s.x509Key
+	r.Unlock()
+
+	go func() {
+		var serveErr error
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				serveErr = fmt.Errorf("serve panic: %v", recovered)
+			}
+			r.Lock()
+			if !r.stopping {
+				if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) && !errors.Is(serveErr, quic.ErrServerClosed) {
+					r.state = Error
+					slog.Error("HTTP listener serve failed", "address", s.Addr(), "error", serveErr)
+				} else {
+					r.state = Closed
+				}
+			}
+			r.Unlock()
+			done <- serveErr
+			close(done)
+		}()
+		switch protocol {
+		case servers.HTTP, servers.H2C:
+			serveErr = transport.(*http.Server).Serve(&readyListener{Listener: listener, ready: ready})
+		case servers.HTTPS, servers.HTTP2:
+			serveErr = transport.(*http.Server).ServeTLS(&readyListener{Listener: listener, ready: ready}, cert, key)
+		case servers.HTTP3:
+			serveErr = transport.(*http3.Server).Serve(&readyPacketConn{UDPConn: udpConn, batch: ipv4.NewPacketConn(udpConn), ready: ready})
+		default:
+			serveErr = fmt.Errorf("invalid HTTP server protocol %d", protocol)
 		}
 	}()
+	if udpConn != nil {
+		// One local datagram proves the newly bound socket can be read.
+		// QUIC ignores the deliberately short packet.
+		addr := *udpConn.LocalAddr().(*net.UDPAddr)
+		if addr.IP.IsUnspecified() {
+			if addr.IP.To4() != nil {
+				addr.IP = net.IPv4(127, 0, 0, 1)
+			} else {
+				addr.IP = net.IPv6loopback
+			}
+		}
+		probe, err := net.DialUDP("udp", nil, &addr)
+		if err != nil {
+			_ = s.Stop()
+			return fmt.Errorf("serve %s on %s: startup UDP probe: %w", s.ProtocolString(), s.Addr(), err)
+		}
+		_, err = probe.Write([]byte{0})
+		_ = probe.Close()
+		if err != nil {
+			_ = s.Stop()
+			return fmt.Errorf("serve %s on %s: startup UDP probe: %w", s.ProtocolString(), s.Addr(), err)
+		}
+	}
 
-	g.Go(func() error {
-		s.state = Running
-		switch s.protocol {
-		case servers.HTTP, servers.H2C:
-			return s.transport.(*http.Server).Serve(s.listener)
-		case servers.HTTPS, servers.HTTP2:
-			return s.transport.(*http.Server).ServeTLS(s.listener, s.x509Cert, s.x509Key)
-		case servers.HTTP3:
-			//if s.x509Key != "" && s.x509Cert != "" {
-			//	return s.transport.(*http3.Server).ListenAndServeTLS(s.x509Cert, s.x509Key)
-			//}
-			return s.transport.(*http3.Server).Serve(s.udpConn)
+	select {
+	case <-ready:
+		if listener != nil {
+			// A TCP dial confirms the socket can still accept after Serve
+			// enters its loop; a closed listener can reach Accept first.
+			addr := *listener.Addr().(*net.TCPAddr)
+			if addr.IP.IsUnspecified() {
+				if addr.IP.To4() != nil {
+					addr.IP = net.IPv4(127, 0, 0, 1)
+				} else {
+					addr.IP = net.IPv6loopback
+				}
+			}
+			probe, err := net.DialTimeout("tcp", addr.String(), 2*time.Second)
+			if err != nil {
+				_ = s.Stop()
+				return fmt.Errorf("serve %s on %s: startup TCP probe: %w", s.ProtocolString(), s.Addr(), err)
+			}
+			_ = probe.Close()
+		}
+		select {
+		case err := <-done:
+			_ = s.Stop()
+			return fmt.Errorf("serve %s on %s: %w", s.ProtocolString(), s.Addr(), err)
 		default:
-			return fmt.Errorf("could not start HTTP server, invalid protocol %d, %s", s.protocol, State(s.protocol))
 		}
-	})
-
-	if err := g.Wait(); err != nil {
-		if err != http.ErrServerClosed && err != quic.ErrServerClosed {
-			s.state = Error
-			slog.Error(fmt.Sprintf("there was an error with the %s server on %s:%d %s", s.ProtocolString(), s.iface, s.port, err.Error()))
+		r.Lock()
+		state := r.state
+		if state != Stopped {
+			r.Unlock()
+			if state == Error {
+				_ = s.Stop()
+			}
+			return fmt.Errorf("serve %s on %s: startup ended in %s state", s.ProtocolString(), s.Addr(), State(state))
 		}
+		r.state = Running
+		r.Unlock()
+		return nil
+	case err := <-done:
+		_ = s.Stop()
+		return fmt.Errorf("serve %s on %s: %w", s.ProtocolString(), s.Addr(), err)
 	}
 }
 
 // Status enumerates if the server is currently running or stopped and returns the value as a string
 func (s *Server) Status() string {
-	return State(s.state)
+	r := s.runtime
+	r.Lock()
+	defer r.Unlock()
+	return State(r.state)
 }
 
 // Stop function stops the server
 func (s *Server) Stop() (err error) {
-	// If the server isn't running, return
-	if s.state != Running {
+	r := s.runtime
+	r.Lock()
+	if r.transport == nil {
+		r.Unlock()
 		return nil
 	}
+	r.stopping = true
+	transport, listener, udpConn, done := r.transport, r.listener, r.udpConn, r.done
+	r.state = Closed
+	r.Unlock()
 
-	if s.transport == nil {
-		return fmt.Errorf("the %s server on %s:%d was never started", s.ProtocolString(), s.iface, s.port)
+	if s.protocol == servers.HTTP3 {
+		err = transport.(*http3.Server).Close()
+	} else {
+		// Close ends active requests and releases the TCP listener immediately.
+		err = transport.(*http.Server).Close()
 	}
-
-	switch s.protocol {
-	case servers.HTTP3:
-		// The http3 Close() sends a QUIC CONNECTION_CLOSE frame
-		err = s.transport.(*http3.Server).Close()
-		// As of quic-go v0.17.3 CloseGracefully is not implemented which means no CONNECTION_CLOSE or GOAWAY frames are sent
-		// CloseGracefully() will not release the port since it is not implemented
-	default:
-		// Don't use Shutdown because it won't immediately release the port and will allow traffic to continue
-		err = s.transport.(*http.Server).Close()
+	if listener != nil {
+		_ = listener.Close()
 	}
-
+	if udpConn != nil {
+		_ = udpConn.Close() // http3.Server.Close does not own the caller's UDP socket.
+	}
+	if done != nil {
+		<-done
+	}
+	r.Lock()
+	r.transport, r.listener, r.udpConn, r.done = nil, nil, nil, nil
+	r.stopping = false
 	if err != nil {
-		return fmt.Errorf("there was an error stopping the HTTP server:\r\n%s", err.Error())
+		r.state = Error
 	}
-	s.state = Closed
-	return
+	r.Unlock()
+	if err != nil {
+		return fmt.Errorf("close %s server on %s: %w", s.ProtocolString(), s.Addr(), err)
+	}
+	return nil
 }
 
 // String function returns the server's protocol as a string
@@ -531,7 +715,7 @@ func (s *Server) generateServer() error {
 	// Add server
 	switch s.protocol {
 	case servers.HTTP, servers.HTTPS, servers.HTTP2:
-		s.transport = &http.Server{
+		s.runtime.transport = &http.Server{
 			Addr:              fmt.Sprintf("%s:%d", s.iface, s.port),
 			Handler:           s.routes,
 			ReadTimeout:       30 * time.Second,
@@ -547,7 +731,7 @@ func (s *Server) generateServer() error {
 		protocols := new(http.Protocols)
 		protocols.SetHTTP1(true)
 		protocols.SetUnencryptedHTTP2(true)
-		s.transport = &http.Server{
+		s.runtime.transport = &http.Server{
 			Addr:              fmt.Sprintf("%s:%d", s.iface, s.port),
 			Handler:           s.routes,
 			Protocols:         protocols,
@@ -559,7 +743,7 @@ func (s *Server) generateServer() error {
 		}
 	case servers.HTTP3:
 
-		s.transport = &http3.Server{
+		s.runtime.transport = &http3.Server{
 			Addr:           fmt.Sprintf("%s:%d", s.iface, s.port),
 			Port:           s.port,
 			Handler:        s.routes,
@@ -607,10 +791,10 @@ func (s *Server) generateServer() error {
 		switch s.protocol {
 		case servers.HTTPS, servers.HTTP2:
 			tlsConfig := tls.Config{Certificates: []tls.Certificate{*certificates}} // #nosec G402 TLS version is not configured to facilitate dynamic JA3 configurations
-			s.transport.(*http.Server).TLSConfig = &tlsConfig
+			s.runtime.transport.(*http.Server).TLSConfig = &tlsConfig
 		case servers.HTTP3:
 			tlsConfig := tls.Config{Certificates: []tls.Certificate{*certificates}} // #nosec G402 TLS version is not configured to facilitate dynamic JA3 configurations
-			s.transport.(*http3.Server).TLSConfig = http3.ConfigureTLSConfig(&tlsConfig)
+			s.runtime.transport.(*http3.Server).TLSConfig = http3.ConfigureTLSConfig(&tlsConfig)
 		}
 	}
 	return nil

@@ -24,9 +24,11 @@ import (
 	"flag"
 	"fmt"
 	"math/big"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -136,11 +138,8 @@ func runTransport(t transport, certPath, keyPath string) error {
 	o["Interface"] = lhost
 	o["Port"] = t.port
 	o["PSK"] = psk
-	path := "/"
-	if t.name == "HTTP" {
-		o["URLS"] = "/one,/two"
-		path = "/one"
-	}
+	o["URLS"] = "/one,/two"
+	path := "/one"
 	if t.tls {
 		o["X509Cert"] = certPath
 		o["X509Key"] = keyPath
@@ -176,6 +175,37 @@ func runTransport(t transport, certPath, keyPath string) error {
 	}); err != nil {
 		return err
 	}
+	if err = pwdOnPath(ctx, t, "/two"); err != nil {
+		return err
+	}
+	before, err := client.GetListenerOptions(ctx, &pb.ID{Id: lid})
+	if err != nil {
+		return fmt.Errorf("GetListenerOptions before restart: %w", err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		resp, restartErr := client.RestartListener(ctx, &pb.ID{Id: lid})
+		if restartErr != nil || resp.GetError() {
+			return fmt.Errorf("RestartListener attempt %d: %v %v", attempt, restartErr, resp)
+		}
+		if !idSet(listenerIDs(ctx))[lid] {
+			return fmt.Errorf("listener ID %s disappeared after restart %d", lid, attempt)
+		}
+		after, optionsErr := client.GetListenerOptions(ctx, &pb.ID{Id: lid})
+		if optionsErr != nil || !reflect.DeepEqual(before.GetOptions(), after.GetOptions()) {
+			return fmt.Errorf("listener options changed after restart %d: %v", attempt, optionsErr)
+		}
+		if err = runJob(ctx, fmt.Sprintf("original agent after restart %d", attempt), agentID, func() (*pb.Message, error) {
+			return client.PWD(ctx, &pb.ID{Id: agentID})
+		}); err != nil {
+			return err
+		}
+		for _, route := range []string{"/one", "/two"} {
+			if err = pwdOnPath(ctx, t, route); err != nil {
+				return fmt.Errorf("restart %d route %s: %w", attempt, route, err)
+			}
+		}
+	}
+	step("two restarts retained listener ID, options, routes, and agent jobs")
 
 	// upload + download only on the clear-text HTTP transport (keeps the matrix fast).
 	if t.name == "HTTP" {
@@ -207,7 +237,41 @@ func runTransport(t transport, certPath, keyPath string) error {
 			return fmt.Errorf("reported URLS changed after rejected update: %v %v", err, options)
 		}
 		step("live URL update and rejected update verified")
+		if err = occupiedPortRestart(ctx, lid); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// occupiedPortRestart checks that a failed bind is reported by the RPC and status.
+func occupiedPortRestart(ctx context.Context, lid string) error {
+	bound, err := net.Listen("tcp", net.JoinHostPort(lhost, "0"))
+	if err != nil {
+		return fmt.Errorf("reserve occupied port: %w", err)
+	}
+	defer bound.Close()
+	_, port, err := net.SplitHostPort(bound.Addr().String())
+	if err != nil {
+		return err
+	}
+	resp, err := client.SetListenerOption(ctx, &pb.AgentCMD{ID: lid, Arguments: []string{"Port", port}})
+	if err != nil || resp.GetError() {
+		return fmt.Errorf("configure occupied port: %v %v", err, resp)
+	}
+	resp, err = client.RestartListener(ctx, &pb.ID{Id: lid})
+	if err == nil && !resp.GetError() {
+		return fmt.Errorf("RestartListener acknowledged occupied TCP port %s", port)
+	}
+	message := fmt.Sprint(err, " ", resp.GetMessage())
+	if !strings.Contains(strings.ToLower(message), "bind") && !strings.Contains(strings.ToLower(message), "address already in use") {
+		return fmt.Errorf("RestartListener did not explain occupied port: %s", message)
+	}
+	status, statusErr := client.GetListenerStatus(ctx, &pb.ID{Id: lid})
+	if statusErr != nil || strings.EqualFold(status.GetMessage(), "running") {
+		return fmt.Errorf("failed restart reported running status: %v %v", statusErr, status)
+	}
+	step("occupied-port restart returned bind error and non-running status")
 	return nil
 }
 
@@ -338,7 +402,7 @@ func jobComplete(ctx context.Context, jobID string) bool {
 			continue
 		}
 		st := j.GetStatus()
-		return j.GetCompleted() != "" || strings.EqualFold(st, "complete") || strings.EqualFold(st, "returned")
+		return strings.EqualFold(st, "complete")
 	}
 	return false
 }
