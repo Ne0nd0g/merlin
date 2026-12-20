@@ -68,7 +68,7 @@ func main() {
 	if err != nil {
 		fail("dial: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	client := pb.NewMerlinClient(conn)
 	if *mode == "create" {
 		defaults, err := client.GetListenerDefaultOptions(ctx, &pb.String{Data: "HTTP"})
@@ -130,7 +130,7 @@ func main() {
 	if *mode != "check" {
 		fail("unknown mode %q", *mode)
 	}
-	data, err := os.ReadFile(*state)
+	data, err := os.ReadFile(*state) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	if err != nil {
 		fail("read state: %v", err)
 	}
@@ -191,7 +191,7 @@ func main() {
 }
 
 func checkConfigAddr(path, want string) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	if err != nil {
 		fail("read configuration for addr check: %v", err)
 	}
@@ -217,11 +217,11 @@ func verifyAgent(client pb.MerlinClient, ctx context.Context, binary, workdir st
 	for _, id := range before.GetData() {
 		known[id] = true
 	}
-	logFile, err := os.Create(filepath.Join(workdir, "agent-"+name+"-"+strings.TrimPrefix(route, "/")+".log"))
+	logFile, err := os.Create(filepath.Join(workdir, "agent-"+name+"-"+strings.TrimPrefix(route, "/")+".log")) // #nosec G304 -- smoke driver creates a log inside its local test workspace
 	if err != nil {
 		fail("agent log: %v", err)
 	}
-	defer logFile.Close()
+	defer func() { _ = logFile.Close() }()
 	cmd := exec.Command(binary, "-url", fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, port, route), "-psk", "merlin", "-proto", agentProto, "-secure", "false", "-sleep", "1s") // #nosec G204 - test binary built locally
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
@@ -269,7 +269,7 @@ func verifyAgent(client pb.MerlinClient, ctx context.Context, binary, workdir st
 }
 
 func verifyMutations(client pb.MerlinClient, ctx context.Context, path string, port int) {
-	initial, err := os.ReadFile(path)
+	initial, err := os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	if err != nil {
 		fail("read config: %v", err)
 	}
@@ -292,7 +292,7 @@ func verifyMutations(client pb.MerlinClient, ctx context.Context, path string, p
 		fail("temporary stop: %v %v", err, response)
 	}
 	changed(path, "temporary stop")
-	before, _ := os.ReadFile(path)
+	before, _ := os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	response, err = client.SetListenerOption(ctx, &pb.AgentCMD{ID: id, Arguments: []string{"URLS", "/two,,/three"}})
 	if err == nil && !response.GetError() {
 		fail("invalid edit unexpectedly succeeded")
@@ -308,10 +308,10 @@ func verifyMutations(client pb.MerlinClient, ctx context.Context, path string, p
 	if err != nil {
 		fail("occupy port: %v", err)
 	}
-	defer occupied.Close()
+	defer func() { _ = occupied.Close() }()
 	id = create(client, ctx, opts)
 	changed(path, "occupied listener create")
-	before, _ = os.ReadFile(path)
+	before, _ = os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	response, err = client.StartListener(ctx, &pb.ID{Id: id})
 	if err == nil && !response.GetError() {
 		fail("occupied port start unexpectedly succeeded")
@@ -322,12 +322,12 @@ func verifyMutations(client pb.MerlinClient, ctx context.Context, path string, p
 		fail("remove occupied listener: %v %v", err, response)
 	}
 	changed(path, "occupied listener remove")
-	before, _ = os.ReadFile(path)
+	before, _ = os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	info, err := os.Stat(filepath.Dir(path))
 	if err != nil {
 		fail("stat config directory: %v", err)
 	}
-	if err := os.Chmod(filepath.Dir(path), 0500); err != nil {
+	if err := os.Chmod(filepath.Dir(path), 0500); err != nil { // #nosec G302 -- this is a directory made unreadable to test failed saves
 		fail("protect config directory: %v", err)
 	}
 	response, err = client.CreateListener(ctx, &pb.Options{Options: opts})
@@ -340,7 +340,7 @@ func verifyMutations(client pb.MerlinClient, ctx context.Context, path string, p
 }
 
 func unchanged(path string, before []byte, step string) {
-	after, err := os.ReadFile(path)
+	after, err := os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	if err != nil || !reflect.DeepEqual(before, after) {
 		fail("config changed after %s: %v", step, err)
 	}
@@ -378,7 +378,7 @@ func changed(path, step string) {
 	if path == "" {
 		return
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- smoke driver reads only its local test workspace and configuration fixture
 	if err != nil {
 		fail("read config after %s: %v", step, err)
 	}

@@ -75,7 +75,7 @@ func TestPreparedSaveAndProtection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer prepared.Close()
+	defer func() { _ = prepared.Close() }()
 	changed, err := prepared.Commit(doc)
 	if err != nil || !changed {
 		t.Fatalf("first commit: %v, %v", changed, err)
@@ -91,7 +91,7 @@ func TestPreparedSaveAndProtection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer prepared.Close()
+	defer func() { _ = prepared.Close() }()
 	changed, err = prepared.Commit(doc)
 	if err != nil || changed {
 		t.Fatalf("unchanged commit: %v, %v", changed, err)
@@ -122,7 +122,7 @@ func TestCompleteRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer prepared.Close()
+	defer func() { _ = prepared.Close() }()
 	if _, err := prepared.Commit(doc); err != nil {
 		t.Fatal(err)
 	}

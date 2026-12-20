@@ -250,7 +250,7 @@ func occupiedPortRestart(ctx context.Context, lid string) error {
 	if err != nil {
 		return fmt.Errorf("reserve occupied port: %w", err)
 	}
-	defer bound.Close()
+	defer func() { _ = bound.Close() }()
 	_, port, err := net.SplitHostPort(bound.Addr().String())
 	if err != nil {
 		return err

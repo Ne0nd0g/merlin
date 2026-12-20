@@ -26,7 +26,7 @@ import (
 	"fmt"
 
 	// 3rd Party
-	"github.com/go-jose/go-jose/v3"
+	"github.com/go-jose/go-jose/v4"
 )
 
 type Encrypter struct {
@@ -55,7 +55,7 @@ func (e *Encrypter) Construct(data any, key []byte) ([]byte, error) {
 // and returns it that data as bytes
 func (e *Encrypter) Deconstruct(data, key []byte) (any, error) {
 	// Parse JWE string back into JSONWebEncryption
-	jwe, err := jose.ParseEncrypted(string(data))
+	jwe, err := jose.ParseEncryptedCompact(string(data), []jose.KeyAlgorithm{jose.PBES2_HS512_A256KW}, []jose.ContentEncryption{jose.A256GCM})
 	if err != nil {
 		return nil, fmt.Errorf("there was an error parseing the JWE string into a JSONWebEncryption object: %s", err)
 	}
@@ -103,7 +103,7 @@ func (e *Encrypter) encrypt(data, key []byte) ([]byte, error) {
 	}
 
 	// Parse it to make sure there were no errors serializing it
-	_, err = jose.ParseEncrypted(serialized)
+	_, err = jose.ParseEncryptedCompact(serialized, []jose.KeyAlgorithm{jose.PBES2_HS512_A256KW}, []jose.ContentEncryption{jose.A256GCM})
 	if err != nil {
 		return nil, fmt.Errorf("there was an error parsing the encrypted JWE:\r\n%s", err)
 	}

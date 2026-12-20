@@ -37,14 +37,14 @@ func freePort(t *testing.T, network string) int {
 		if listenErr != nil {
 			t.Fatal(listenErr)
 		}
-		defer listener.Close()
+		defer func() { _ = listener.Close() }()
 		return listener.Addr().(*net.TCPAddr).Port
 	}
 	conn, err := net.ListenPacket(network, "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	return conn.LocalAddr().(*net.UDPAddr).Port
 }
 
@@ -127,7 +127,7 @@ func TestFailedRebindReportsErrorStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer occupied.Close()
+	defer func() { _ = occupied.Close() }()
 	if err := s.SetOption("Port", strconv.Itoa(occupied.Addr().(*net.TCPAddr).Port)); err != nil {
 		t.Fatal(err)
 	}

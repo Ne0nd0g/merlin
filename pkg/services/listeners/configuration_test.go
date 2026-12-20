@@ -105,7 +105,7 @@ func TestPeerListenerDesiredState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ls.Remove(listener.ID())
+	defer func() { _ = ls.Remove(listener.ID()) }()
 	if err := ls.Start(listener.ID()); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestTLSCertificateOptionRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer ls.Remove(listener.ID())
+			defer func() { _ = ls.Remove(listener.ID()) }()
 			for _, field := range []string{"X509Cert", "X509Key"} {
 				path := "/protected/" + protocol + "/" + field
 				if err = ls.SetOption(listener.ID(), field, path); err != nil {

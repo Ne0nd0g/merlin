@@ -63,7 +63,7 @@ func (s *Service) Configure(path string, doc config.Document, effective config.S
 	if err != nil {
 		return err
 	}
-	defer prepared.Close()
+	defer func() { _ = prepared.Close() }()
 	savedServer := doc.Server
 	if !fileExists {
 		// A newly created file records this run's effective flags. An existing
@@ -147,7 +147,7 @@ func (s *Server) durableMutation(apply func() error) error {
 	if err != nil {
 		return fmt.Errorf("prepare configuration save: %w", err)
 	}
-	defer prepared.Close()
+	defer func() { _ = prepared.Close() }()
 	if err = apply(); err != nil {
 		if !reflect.DeepEqual(before, s.snapshot()) {
 			if rollbackErr := s.restoreSnapshot(before); rollbackErr != nil {

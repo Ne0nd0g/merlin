@@ -477,7 +477,9 @@ func (s *Server) Start() {
 	done := r.done
 	r.Unlock()
 	if done != nil {
-		<-done
+		if serveErr := <-done; serveErr != nil {
+			slog.Debug("HTTP listener serve loop ended", "error", serveErr)
+		}
 	}
 }
 
@@ -633,7 +635,9 @@ func (s *Server) Stop() (err error) {
 		_ = udpConn.Close() // http3.Server.Close does not own the caller's UDP socket.
 	}
 	if done != nil {
-		<-done
+		if serveErr := <-done; serveErr != nil {
+			slog.Debug("HTTP listener serve loop stopped", "error", serveErr)
+		}
 	}
 	r.Lock()
 	r.transport, r.listener, r.udpConn, r.done = nil, nil, nil, nil

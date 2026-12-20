@@ -28,7 +28,8 @@ import (
 	"time"
 
 	// 3rd Party
-	"github.com/go-jose/go-jose/v3/jwt"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
 
 	// Merlin
@@ -44,7 +45,7 @@ func ValidateJWT(agentJWT string, leeway time.Duration, key []byte) (agentID uui
 	claims := jwt.Claims{}
 
 	// Parse to make sure it is a valid JWT
-	nestedToken, err := jwt.ParseSignedAndEncrypted(agentJWT)
+	nestedToken, err := jwt.ParseSignedAndEncrypted(agentJWT, []jose.KeyAlgorithm{jose.DIRECT}, []jose.ContentEncryption{jose.A256GCM}, []jose.SignatureAlgorithm{jose.HS256})
 	if err != nil {
 		err = fmt.Errorf("pkg/servers/http.ValidateJWT(): there was an error parsing the JWT: %s", err)
 		return

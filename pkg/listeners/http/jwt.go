@@ -28,8 +28,8 @@ import (
 	"time"
 
 	// 3rd Party
-	"github.com/go-jose/go-jose/v3"
-	"github.com/go-jose/go-jose/v3/jwt"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
 
 	// Internal
@@ -70,13 +70,13 @@ func GetJWT(agentID uuid.UUID, lifetime time.Duration, key []byte) (string, erro
 		Expiry:    jwt.NewNumericDate(time.Now().Add(lifetime)),
 	}
 
-	agentJWT, err := jwt.SignedAndEncrypted(signer, encrypter).Claims(cl).CompactSerialize()
+	agentJWT, err := jwt.SignedAndEncrypted(signer, encrypter).Claims(cl).Serialize()
 	if err != nil {
 		return "", fmt.Errorf("there was an error serializing the JWT:\r\n%s", err.Error())
 	}
 
 	// Parse it to check for errors
-	_, errParse := jwt.ParseEncrypted(agentJWT)
+	_, errParse := jwt.ParseEncrypted(agentJWT, []jose.KeyAlgorithm{jose.DIRECT}, []jose.ContentEncryption{jose.A256GCM})
 	if errParse != nil {
 		return "", fmt.Errorf("there was an error parsing the encrypted JWT:\r\n%s", errParse.Error())
 	}

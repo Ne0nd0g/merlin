@@ -24,6 +24,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -87,7 +88,7 @@ func Load(path string, defaults ServerSettings, allowed AllowedOptions) (Documen
 	if err != nil {
 		return Document{}, false, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, 16<<20+1))
 	if err != nil {
 		return Document{}, true, fmt.Errorf("read configuration: %w", err)
@@ -275,13 +276,13 @@ func openProtected(path string) (*os.File, error) {
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, fmt.Errorf("configuration file permissions must be owner only")
 	}
-	file, err := os.Open(path)
+	file, err := os.Open(path) // #nosec G304 -- path is validated by Lstat and checked again with SameFile after opening
 	if err != nil {
 		return nil, err
 	}
 	opened, err := file.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		file.Close()
+		_ = file.Close()
 		return nil, fmt.Errorf("configuration file changed while opening")
 	}
 	return file, nil
@@ -299,7 +300,7 @@ func Prepare(path string) (*Prepared, error) {
 		return nil, fmt.Errorf("configuration path is empty")
 	}
 	if file, err := openProtected(path); err == nil {
-		file.Close()
+		_ = file.Close()
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -308,8 +309,8 @@ func Prepare(path string) (*Prepared, error) {
 		return nil, fmt.Errorf("prepare configuration save: %w", err)
 	}
 	if err = file.Chmod(0600); err != nil {
-		file.Close()
-		os.Remove(file.Name())
+		_ = file.Close()
+		_ = os.Remove(file.Name())
 		return nil, fmt.Errorf("protect configuration candidate: %w", err)
 	}
 	return &Prepared{path: path, file: file}, nil
@@ -323,8 +324,7 @@ func (p *Prepared) Close() error {
 	name := p.file.Name()
 	err := p.file.Close()
 	p.file = nil
-	os.Remove(name)
-	return err
+	return errors.Join(err, os.Remove(name))
 }
 
 // Commit durably replaces the target with a complete snapshot, or skips an unchanged snapshot.
@@ -339,7 +339,7 @@ func (p *Prepared) Commit(doc Document) (bool, error) {
 	data = append(data, '\n')
 	if current, err := openProtected(p.path); err == nil {
 		old, readErr := io.ReadAll(current)
-		current.Close()
+		_ = current.Close()
 		if readErr != nil {
 			return false, fmt.Errorf("read configuration before save: %w", readErr)
 		}
@@ -358,12 +358,12 @@ func (p *Prepared) Commit(doc Document) (bool, error) {
 	name := p.file.Name()
 	if err = p.file.Close(); err != nil {
 		p.file = nil
-		os.Remove(name)
+		_ = os.Remove(name)
 		return false, fmt.Errorf("close configuration candidate: %w", err)
 	}
 	p.file = nil
 	if err = os.Rename(name, p.path); err != nil {
-		os.Remove(name)
+		_ = os.Remove(name)
 		return false, fmt.Errorf("replace configuration: %w", err)
 	}
 	if runtime.GOOS != "windows" {
@@ -372,7 +372,7 @@ func (p *Prepared) Commit(doc Document) (bool, error) {
 			return true, fmt.Errorf("configuration replaced but directory sync failed: %w", err)
 		}
 		err = dir.Sync()
-		dir.Close()
+		_ = dir.Close()
 		if err != nil {
 			return true, fmt.Errorf("configuration replaced but directory sync failed: %w", err)
 		}
