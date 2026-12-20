@@ -314,6 +314,18 @@ func (s *Service) UpdateAgentInfo(id uuid.UUID, info messages.AgentInfo) (err er
 	return
 }
 
+// UpdateJA3 changes only the active TLS signature reported for an authenticated
+// agent, preserving its other communications settings after transport recovery.
+func (s *Service) UpdateJA3(id uuid.UUID, ja3 string) error {
+	a, err := s.Agent(id)
+	if err != nil {
+		return err
+	}
+	comms := a.Comms()
+	comms.JA3 = ja3
+	return s.agentRepo.UpdateComms(id, comms)
+}
+
 // UpdateAlive set's the Agent's alive status to the provided value
 func (s *Service) UpdateAlive(id uuid.UUID, alive bool) error {
 	return s.agentRepo.UpdateAlive(id, alive)

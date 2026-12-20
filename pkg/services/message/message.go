@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"reflect"
 	"strings"
 	"time"
 
@@ -301,7 +302,9 @@ func (s *Service) Handle(id uuid.UUID, data []byte) (rdata []byte, err error) {
 	// Handle the incoming message type
 	switch msg.Type {
 	case messages.CHECKIN:
-		// Nothing to do
+		if err = s.handleCheckinUpdate(id, msg); err != nil {
+			return
+		}
 	case messages.JOBS:
 		agentJobs, ok := msg.Payload.([]jobs.Job)
 		if !ok {
@@ -334,6 +337,35 @@ func (s *Service) Handle(id uuid.UUID, data []byte) (rdata []byte, err error) {
 		return nil, nil
 	}
 	return s.getBase(id)
+}
+
+// handleCheckinUpdate consumes the one-shot JA3 recovery notice sent by a
+// current Agent. Empty legacy check-ins retain their original behavior.
+func (s *Service) handleCheckinUpdate(outerID uuid.UUID, msg messages.Base) error {
+	if msg.Payload == nil {
+		return nil
+	}
+	if msg.ID != outerID || !s.agentService.Authenticated(outerID) {
+		return fmt.Errorf("JA3 recovery check-in did not match an authenticated agent")
+	}
+	info, ok := msg.Payload.(messages.AgentInfo)
+	if !ok || !reflect.DeepEqual(info, messages.AgentInfo{}) {
+		return fmt.Errorf("invalid JA3 recovery check-in payload %T", msg.Payload)
+	}
+	a, err := s.agentService.Agent(outerID)
+	if err != nil {
+		return err
+	}
+	if a.Comms().JA3 == "" {
+		return nil
+	}
+	if err = s.agentService.UpdateJA3(outerID, ""); err != nil {
+		return err
+	}
+	notice := fmt.Sprintf("Agent %s recovered after JA3 check-in failures and returned to its default client", outerID)
+	a.Log(notice)
+	s.clientMsgRepo.Add(message.NewMessage(message.Warn, notice))
+	return nil
 }
 
 // childDisconnect holds the business logic for the reset command that creates a final disconnect message for a child Agent

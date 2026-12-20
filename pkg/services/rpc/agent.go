@@ -307,10 +307,98 @@ func (s *Server) InvokeAssembly(ctx context.Context, in *pb.AgentCMD) (msg *pb.M
 }
 
 // JA3 is used to change the Agent's JA3 signature
-// in.Arguments[0] = the JA3 string to change to the TLS client to
+// Arguments contain the signature and optional rollback count. Older CLI clients
+// include "ja3" as the first element; both forms produce the same control job.
 func (s *Server) JA3(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
 	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
-	return addJob(in.ID, "ja3", in.Arguments)
+	if in == nil {
+		return nil, fmt.Errorf("the JA3 RPC call requires an agent and a signature")
+	}
+	args := in.Arguments
+	if len(args) > 0 && strings.EqualFold(args[0], "ja3") {
+		args = args[1:]
+	}
+	if len(args) < 1 || len(args) > 2 {
+		return nil, fmt.Errorf("the JA3 RPC call requires one signature and at most one rollback count")
+	}
+	signature := strings.Trim(args[0], "\"'")
+	if signature != "" {
+		if err := validateJA3Signature(signature); err != nil {
+			return nil, err
+		}
+	}
+	jobArgs := []string{"ja3", signature}
+	if len(args) == 2 {
+		if args[1] == "" {
+			return nil, fmt.Errorf("JA3 rollback count must be a non-negative decimal integer")
+		}
+		for _, digit := range args[1] {
+			if digit < '0' || digit > '9' {
+				return nil, fmt.Errorf("JA3 rollback count must be a non-negative decimal integer")
+			}
+		}
+		count, err := strconv.Atoi(args[1])
+		if err != nil || count < 0 {
+			return nil, fmt.Errorf("JA3 rollback count must be a non-negative decimal integer")
+		}
+		jobArgs = append(jobArgs, args[1])
+	}
+	return addJob(in.ID, "ja3", jobArgs)
+}
+
+// validateJA3Signature checks the syntax and supported extensions used by the
+// Agent's JA3 transport parser before an operator command is queued.
+func validateJA3Signature(signature string) error {
+	for _, dash := range []string{"‐", "‑", "–"} {
+		signature = strings.ReplaceAll(signature, dash, "-")
+	}
+	fields := strings.Split(signature, ",")
+	if len(fields) != 5 {
+		return fmt.Errorf("JA3 signature must have five comma-separated fields")
+	}
+	if _, err := strconv.ParseUint(fields[0], 10, 16); err != nil {
+		return fmt.Errorf("invalid JA3 TLS version: %w", err)
+	}
+	for _, part := range strings.Split(fields[1], "-") {
+		if _, err := strconv.ParseUint(part, 10, 16); err != nil {
+			return fmt.Errorf("invalid JA3 cipher suite %q: %w", part, err)
+		}
+	}
+	for _, field := range []struct {
+		name string
+		bits int
+		text string
+	}{{"curve", 16, fields[3]}, {"point format", 8, fields[4]}} {
+		if field.text == "" {
+			continue
+		}
+		for _, part := range strings.Split(field.text, "-") {
+			if _, err := strconv.ParseUint(part, 10, field.bits); err != nil {
+				return fmt.Errorf("invalid JA3 %s %q: %w", field.name, part, err)
+			}
+		}
+	}
+	// This set mirrors the extensions understood by the current Agent transport.
+	// IDs 10 and 11 need the corresponding curve and point-format field.
+	supported := map[string]bool{
+		"0": true, "5": true, "13": true, "16": true, "17": true,
+		"18": true, "21": true, "22": true, "23": true, "24": true,
+		"27": true, "28": true, "34": true, "35": true, "43": true,
+		"44": true, "45": true, "51": true, "13172": true,
+		"17513": true, "65281": true,
+	}
+	if fields[3] != "" {
+		supported["10"] = true
+	}
+	if fields[4] != "" {
+		supported["11"] = true
+	}
+	for _, extension := range strings.Split(fields[2], "-") {
+		if !supported[extension] {
+			return fmt.Errorf("unsupported JA3 TLS extension %q", extension)
+		}
+	}
+	return nil
 }
 
 // KillDate configures the date and time that the agent will stop running

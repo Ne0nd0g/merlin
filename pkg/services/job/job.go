@@ -162,13 +162,13 @@ func (s *Service) Add(agentID uuid.UUID, jobType string, jobArgs []string) (stri
 			Args:    append([]string{jobType}, jobArgs...),
 		}
 	case "ja3":
+		if len(jobArgs) < 2 || len(jobArgs) > 3 || jobArgs[0] != "ja3" {
+			return "", fmt.Errorf("ja3 requires a command, signature, and optional rollback count")
+		}
 		job.Type = jobs.CONTROL
 		p := jobs.Command{
-			Command: jobArgs[0],
-		}
-
-		if len(jobArgs) == 2 {
-			p.Args = jobArgs[1:]
+			Command: "ja3",
+			Args:    jobArgs[1:],
 		}
 		job.Payload = p
 	case "killdate":

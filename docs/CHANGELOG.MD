@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `ja3` now validates the signature and optional rollback count before tasking an agent. Agent information and the event stream reflect the active signature after automatic recovery.
 - Updated the server to Go 1.27.5, go-jose v4, and current networking libraries to address reachable security advisories. JWT and JWE parsing now accepts only the algorithms Merlin uses.
 - Restarting an HTTP-family listener now rebinds its configured address, keeps its ID and routes, and reports startup failures instead of acknowledging a listener that cannot serve agents.
 - HTTP-family listeners now apply valid `URLS` changes to the next request without a restart, and reject invalid route lists without changing active routes.
