@@ -57,7 +57,8 @@ func (c *Coder) Deconstruct(data, key []byte) (any, error) {
 	switch c.concrete {
 	case BYTE:
 		retData := make([]byte, base64.StdEncoding.DecodedLen(len(data)))
-		return base64.StdEncoding.Decode(retData, data)
+		n, err := base64.StdEncoding.Decode(retData, data)
+		return retData[:n], err
 	case STRING:
 		return base64.StdEncoding.DecodeString(string(data))
 	default:
