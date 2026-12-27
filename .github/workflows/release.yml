@@ -45,12 +45,8 @@ jobs:
       - name: Build Merlin Agents
         id: build_agents
         working-directory: /home/runner/work/merlin-agent
-        run: |
-          VERSION=$(cat ./core/core.go |grep "var Version ="|cut -d"\"" -f2)
-          BUILD=$(git rev-parse HEAD)
-          DIR=bin/v${VERSION}/${BUILD}
-          make all
-          mv $DIR/merlinAgent-* .
+        # The Makefile owns version metadata; the next step collects binaries here.
+        run: make all DIR=.
 
       - name: Build Merlin Agent DLL
         id: build_agent_dll
