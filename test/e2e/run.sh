@@ -6,7 +6,7 @@
 #
 # Exit 0 = the server survived the attack and stayed responsive.
 #
-# Layout assumption (same as test/smoke): the merlin-agent repo is a sibling of this repo.
+# The test module uses a released merlin-agent; no sibling Agent checkout is needed.
 # Override with env vars: MERLIN, ADDR, PASSWORD, LPORT, PSK.
 set -uo pipefail
 
@@ -16,7 +16,8 @@ ADDR="${ADDR:-127.0.0.1:50071}"
 PASSWORD="${PASSWORD:-e2etest}"
 LPORT="${LPORT:-28080}"
 PSK="${PSK:-merlin}"
-WORK="$(mktemp -d)"
+mkdir -p "$MERLIN/data/temp" || exit 1
+WORK="$(mktemp -d "$MERLIN/data/temp/e2e.XXXXXX")" || exit 1
 SRV_LOG="$WORK/server.log"
 SERVER_PID=""
 

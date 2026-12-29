@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- End-to-end regression tests now resolve released Agent dependencies without a sibling checkout, removing stale vulnerable test dependencies.
 - Return decoded bytes from the `base64-byte` listener transform so native agent messages can pass through this configured encoding.
 - Server release builds now collect every Agent binary from the Makefile's selected output location instead of looking under the source's fallback version.
 - `ja3` now validates the signature and optional rollback count before tasking an agent. Agent information and the event stream reflect the active signature after automatic recovery.
