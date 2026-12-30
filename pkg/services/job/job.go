@@ -571,11 +571,6 @@ func (s *Service) ClearAll() error {
 	return s.jobRepo.ClearAll()
 }
 
-// fileTransfer handles file upload/download operations
-func (s *Service) fileTransfer(agentID uuid.UUID, p jobs.FileTransfer) error {
-	return fmt.Errorf("file transfer upgrade required: legacy file payload rejected")
-}
-
 // Get returns a list of jobs that need to be sent to the agent
 func (s *Service) Get(agentID uuid.UUID) ([]jobs.Job, error) {
 	return s.jobRepo.GetJobs(agentID)
@@ -762,14 +757,11 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 				userMessage := message.NewMessage(message.Note, msg)
 				s.messageRepo.Add(userMessage)
 			case jobs.FILETRANSFER:
-				transfer, ok := job.Payload.(jobs.FileTransfer)
+				_, ok := job.Payload.(jobs.FileTransfer)
 				if !ok {
 					return fmt.Errorf("pkg/services/job.Handler(): expected a jobs.FileTransfer payload for job %s, received %T", job.ID, job.Payload)
 				}
-				err = s.fileTransfer(job.AgentID, transfer)
-				if err != nil {
-					return err
-				}
+				return fmt.Errorf("file transfer upgrade required: legacy file payload rejected")
 			case jobs.SOCKS:
 				// Send to SOCKS client
 				socks.In(job)

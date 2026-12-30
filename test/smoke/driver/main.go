@@ -83,6 +83,10 @@ var (
 	compatAgentMode  int
 	peer             bool
 	generated        bool
+	windowsMode      bool
+	winSSHConfig     string
+	winRemoteDir     string
+	winSMBPipe       string
 	peerCase         string
 	agentURLOverride string
 )
@@ -113,6 +117,10 @@ func main() {
 	flag.IntVar(&compatAgentMode, "compat-agent-mode", 0, "1: new server/old Agent; 2: old server/new Agent")
 	flag.BoolVar(&peer, "peer", false, "real negative-wait TCP/UDP and nested peer transfer acceptance")
 	flag.BoolVar(&generated, "generated", false, "real generated-file result ownership with tagged benign fixture")
+	flag.BoolVar(&windowsMode, "windows-transfer", false, "real Windows Agent transfer acceptance")
+	flag.StringVar(&winSSHConfig, "windows-ssh-config", "", "pinned SSH configuration for the owned Windows VM")
+	flag.StringVar(&winRemoteDir, "windows-remote-dir", "", "run-owned C:/merlin destination directory")
+	flag.StringVar(&winSMBPipe, "windows-smb-pipe", "", "run-owned Windows named pipe for SMB peer acceptance")
 	flag.StringVar(&peerCase, "peer-case", "", "all, udp-pair, or udp-download")
 	flag.Parse()
 	if compatAgentMode < 0 || compatAgentMode > 2 || (compatAgentMode != 0 && (!fileTransfers || behavior || baseline)) {
@@ -144,6 +152,9 @@ func main() {
 	}
 	if behavior && (!fileTransfers || baseline || memorySize != 0) {
 		exit("behavior mode requires matching file-transfer builds")
+	}
+	if windowsMode && (!fileTransfers || winSSHConfig == "" || winRemoteDir == "" || behavior || peer || baseline || strings.ContainsAny(winSMBPipe, `\/`)) {
+		exit("Windows transfer mode requires an isolated file-transfer build, SSH config and owned remote directory")
 	}
 	if flag.NArg() != 0 {
 		exit("unexpected positional arguments")
@@ -187,7 +198,9 @@ func main() {
 		exit("generate TLS cert: %s", err)
 	}
 
-	if baseline || memorySize > 0 || behavior || compatAgentMode != 0 || peer || generated {
+	if windowsMode {
+		transports = []transport{transports[2]}
+	} else if baseline || memorySize > 0 || behavior || compatAgentMode != 0 || peer || generated {
 		transports = transports[:1]
 	}
 	fmt.Printf("Running %d transports (per-transport timeout %s)\n", len(transports), perTO)
@@ -262,6 +275,9 @@ func runTransport(t transport, certPath, keyPath string) error {
 	listenerStatus, err := client.GetListenerStatus(ctx, &pb.ID{Id: lid})
 	if err != nil || !strings.EqualFold(listenerStatus.GetMessage(), "running") {
 		return fmt.Errorf("owned listener did not start: %v", err)
+	}
+	if windowsMode {
+		return runWindowsTransport(ctx, t)
 	}
 	var proxy *faultProxy
 	if behavior {
