@@ -26,9 +26,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"github.com/Ne0nd0g/merlin/v2/pkg/logging"
-	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -107,13 +107,6 @@ func (h *Handler) agentHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Read the request message until EOF
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		slog.Error(fmt.Sprintf("There was an error reading a POST message sent by an agent: %s", err))
-		return
-	}
-
 	// Get service to handle Agent Base messages
 	ms, err := message2.NewMessageService(h.listener)
 	if err != nil {
@@ -123,16 +116,23 @@ func (h *Handler) agentHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Handle the incoming data
-	rdata, err := ms.Handle(agentID, data)
+	rdata, err := ms.HandleStream(r.Context(), agentID, r.Body, r.ContentLength)
 	if err != nil {
 		slog.Error(fmt.Sprintf("There was an error handling the incoming data: %s", err))
 		w.WriteHeader(500)
 		return
 	}
 
+	if rdata == nil {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", "0")
+		return
+	}
+	defer rdata.Release()
 	// Set return headers
 	w.Header().Set("Content-Type", "application/octet-stream")
-	n, err := w.Write(rdata) // #nosec G705 - rdata is the octet-stream C2 payload returned to the agent, not browser-rendered HTML
+	w.Header().Set("Content-Length", strconv.Itoa(len(rdata.Data)))
+	n, err := w.Write(rdata.Data) // #nosec G705 - rdata is the octet-stream C2 payload returned to the agent, not browser-rendered HTML
 	if err != nil {
 		slog.Error(fmt.Sprintf("There was an error writing the HTTP response bytes: %s", err))
 		return
@@ -145,7 +145,7 @@ func (h *Handler) agentHandler(w http.ResponseWriter, r *http.Request) {
 // If that fails, it will try to decrypt the incoming JWT with the HTTP interface's PSK used only with unauthenticated agents.
 // After the JWT is decrypted, its claims are validated.
 func (h *Handler) checkJWT(request *http.Request) (agentID uuid.UUID, code int) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "request", fmt.Sprintf("%+v", request))
+	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "method", request.Method)
 	defer slog.Log(context.Background(), logging.LevelTrace, "exiting from function", "agentID", agentID, "HTTP Status Code", code)
 	messageRepo := memory.NewRepository()
 	// Make sure the message has a JWT

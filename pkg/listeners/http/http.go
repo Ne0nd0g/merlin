@@ -203,8 +203,8 @@ func (l *Listener) ConfiguredOptions() map[string]string {
 // Construct takes in a messages.Base structure that is ready to be sent to an agent and runs all the data transforms
 // on it to encode and encrypt it. If an empty key is passed in, then the listener's interface encryption key will be used.
 func (l *Listener) Construct(msg messages.Base, key []byte) (data []byte, err error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "message", fmt.Sprintf("%+v", msg), "key", fmt.Sprintf("%x", key))
-	defer slog.Log(context.Background(), logging.LevelTrace, "exiting from function", "data", fmt.Sprintf("%X", data), "error", err)
+	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "message", msg.String())
+	defer slog.Log(context.Background(), logging.LevelTrace, "exiting from function", "data length", len(data), "error", err)
 
 	//fmt.Printf("pkg/listeners/http.Construct(): entering into function with Base message: %+v and key: %x\n", msg, key)
 	// Get a JWT and add it to the message
@@ -216,7 +216,7 @@ func (l *Listener) Construct(msg messages.Base, key []byte) (data []byte, err er
 	if l.agentService.Authenticated(msg.ID) {
 		msg.Token, err = GetJWT(msg.ID, lifetime, l.jwt)
 		if err != nil {
-			return nil, fmt.Errorf("pkg/listeners/http.Construct(): there was an error creating a JWT with key %x: %s", l.jwt, err)
+			return nil, fmt.Errorf("pkg/listeners/http.Construct(): there was an error creating a JWT while signing listener response: %s", err)
 		}
 	}
 
@@ -243,7 +243,7 @@ func (l *Listener) Construct(msg messages.Base, key []byte) (data []byte, err er
 // a messages.Base structure is returned. The key is used for decryption transforms. If an empty key is passed in, then
 // the listener's interface encryption key will be used.
 func (l *Listener) Deconstruct(data, key []byte) (messages.Base, error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "data length", len(data), "key", fmt.Sprintf("%x", key))
+	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "data length", len(data))
 
 	// Get the listener's interface encryption key
 	if len(key) == 0 {

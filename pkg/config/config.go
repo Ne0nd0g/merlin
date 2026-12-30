@@ -32,6 +32,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/Ne0nd0g/merlin-message/jobs"
 	"github.com/google/uuid"
 )
 
@@ -40,21 +41,22 @@ const Version = 1
 
 // ServerSettings contains every durable server launch setting.
 type ServerSettings struct {
-	Addr      string `json:"addr"`
-	Password  string `json:"password"`
-	Secure    bool   `json:"secure"`
-	TLSKey    string `json:"tlsKey"`
-	TLSCert   string `json:"tlsCert"`
-	TLSCA     string `json:"tlsCA"`
-	Debug     bool   `json:"debug"`
-	Trace     bool   `json:"trace"`
-	Extra     bool   `json:"extra"`
-	DotNetBin string `json:"dotnetBin"`
+	FileTransferChunkSize int64  `json:"fileTransferChunkSize"` // FileTransferChunkSize is the default raw file bytes per chunk.
+	Addr                  string `json:"addr"`
+	Password              string `json:"password"`
+	Secure                bool   `json:"secure"`
+	TLSKey                string `json:"tlsKey"`
+	TLSCert               string `json:"tlsCert"`
+	TLSCA                 string `json:"tlsCA"`
+	Debug                 bool   `json:"debug"`
+	Trace                 bool   `json:"trace"`
+	Extra                 bool   `json:"extra"`
+	DotNetBin             string `json:"dotnetBin"`
 }
 
 // DefaultServerSettings returns the launch defaults used when no file or flag supplies a setting.
 func DefaultServerSettings() ServerSettings {
-	return ServerSettings{Addr: "127.0.0.1:50051", Password: "merlin", DotNetBin: "dotnet"}
+	return ServerSettings{FileTransferChunkSize: jobs.DefaultChunkSize, Addr: "127.0.0.1:50051", Password: "merlin", DotNetBin: "dotnet"}
 }
 
 // Listener is one saved listener definition and its desired lifecycle state.
@@ -72,6 +74,9 @@ type Document struct {
 
 // NewDocument creates an empty snapshot with effective server settings.
 func NewDocument(server ServerSettings) Document {
+	if server.FileTransferChunkSize == 0 {
+		server.FileTransferChunkSize = jobs.DefaultChunkSize
+	}
 	return Document{Version: Version, Server: server, Listeners: []Listener{}}
 }
 
@@ -114,6 +119,9 @@ func Load(path string, defaults ServerSettings, allowed AllowedOptions) (Documen
 	}
 	if doc.Version != Version {
 		return Document{}, true, fmt.Errorf("version: unsupported configuration version %d", doc.Version)
+	}
+	if err := jobs.ValidateChunkSize(doc.Server.FileTransferChunkSize); err != nil {
+		return Document{}, true, err
 	}
 	return doc, true, nil
 }
@@ -189,7 +197,7 @@ func validateShape(value any, allowed AllowedOptions) error {
 	if !ok {
 		return fmt.Errorf("server: expected object")
 	}
-	if err := keys(server, "server", []string{"addr", "password", "secure", "tlsKey", "tlsCert", "tlsCA", "debug", "trace", "extra", "dotnetBin"}); err != nil {
+	if err := keys(server, "server", []string{"addr", "password", "secure", "tlsKey", "tlsCert", "tlsCA", "debug", "trace", "extra", "dotnetBin", "fileTransferChunkSize"}); err != nil {
 		return err
 	}
 	if _, ok := root["listeners"]; !ok {

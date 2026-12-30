@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/Ne0nd0g/merlin/v2/pkg/config"
+	transfers "github.com/Ne0nd0g/merlin/v2/pkg/services/transfer"
 	"github.com/google/uuid"
 )
 
@@ -168,4 +169,11 @@ func (s *Server) durableMutation(apply func() error) error {
 		return fmt.Errorf("configuration save failed: %w; partial application: rollback failed: %v", err, rollbackErr)
 	}
 	return fmt.Errorf("configuration save failed; live state restored: %w", err)
+}
+
+// SetFileTransferChunkSize sets the already-validated effective launch default.
+// Transfer admission snapshots it; changing configuration cannot retime a job.
+func (s *Service) SetFileTransferChunkSize(size int64) {
+	s.rpcServer.serverSettings.FileTransferChunkSize = size
+	transfers.NewService().SetDefault(size)
 }

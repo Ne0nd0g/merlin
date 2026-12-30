@@ -24,6 +24,7 @@ import (
 	// Standard
 	"flag"
 	"fmt"
+	"github.com/Ne0nd0g/merlin-message/jobs"
 	"log"
 
 	// Internal
@@ -37,6 +38,7 @@ import (
 
 func main() {
 	defaults := config.DefaultServerSettings()
+	chunkSize := flag.Int64("file-transfer-chunk-size", defaults.FileTransferChunkSize, "Default raw bytes per file-transfer chunk (1024 through 1048576)")
 	addr := flag.String("addr", defaults.Addr, "The address to listen on for client connections")
 	password := flag.String("password", defaults.Password, "the password to for CLI RPC clients to connect to this server")
 	secure := flag.Bool("secure", defaults.Secure, "Require client TLS certificate verification")
@@ -72,6 +74,8 @@ func main() {
 	// records these effective values, without making dotnetBin mutable over RPC.
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "file-transfer-chunk-size":
+			settings.FileTransferChunkSize = *chunkSize
 		case "addr":
 			settings.Addr = *addr
 		case "password":
@@ -95,6 +99,10 @@ func main() {
 		}
 	})
 
+	if err := jobs.ValidateChunkSize(settings.FileTransferChunkSize); err != nil {
+		log.Fatal(err)
+	}
+
 	// Configure the SharpGen module's dotnet executable path. This is a server-launch setting only;
 	// it is deliberately not exposed as a gRPC/operator option (GHSA-gmq6-43v4-9vrv).
 	sharpgen.SetDotNetBin(settings.DotNetBin)
@@ -113,6 +121,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	service.SetFileTransferChunkSize(settings.FileTransferChunkSize)
 	if *configPath != "" {
 		if err = service.Configure(*configPath, document, settings, configExists); err != nil {
 			log.Fatal(err)

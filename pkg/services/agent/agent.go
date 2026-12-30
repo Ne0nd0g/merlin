@@ -263,8 +263,9 @@ func (s *Service) UpdateAgentInfo(id uuid.UUID, info messages.AgentInfo) (err er
 
 	// Build
 	build := agents.Build{
-		Build:   info.Build,
-		Version: info.Version,
+		TransferProtocol: info.TransferProtocol,
+		Build:            info.Build,
+		Version:          info.Version,
 	}
 	err = s.agentRepo.UpdateBuild(id, build)
 	if err != nil {

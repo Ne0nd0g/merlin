@@ -21,6 +21,7 @@ along with Merlin.  If not, see <http://www.gnu.org/licenses/>.
 package job
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -72,5 +73,20 @@ func TestHandlerRejectsWrongPayloadType(t *testing.T) {
 
 	if err = js.Handler([]jobs.Job{badJob}); err == nil {
 		t.Fatal("Handler accepted a wrong-type payload; expected an error (S3 regression)")
+	}
+}
+
+// TestLegacyInternalJobCannotBypassTransferAdmission covers callers which use
+// the old internal queue API instead of the now-rejected public RPC methods.
+func TestLegacyInternalJobCannotBypassTransferAdmission(t *testing.T) {
+	t.Chdir(t.TempDir())
+	js := NewJobService()
+	job := &jobs.Job{Type: jobs.FILETRANSFER, Payload: jobs.FileTransfer{}}
+	_, err := js.AddJobChannel(uuid.New(), job, nil)
+	if err == nil || !strings.Contains(err.Error(), "upgrade required") {
+		t.Fatalf("legacy internal entry did not reject before lookup or I/O: %v", err)
+	}
+	if job.ID != "" || job.Token != uuid.Nil {
+		t.Fatal("rejected legacy job acquired a binding")
 	}
 }

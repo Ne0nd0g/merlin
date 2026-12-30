@@ -50,7 +50,10 @@ import (
 // in.Arguments[0] = command to execute (e.g., connect, download)
 // in.Arguments[1:] = arguments to pass to the command
 func (s *Server) Any(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
+	if len(in.Arguments) > 0 && (in.Arguments[0] == "upload" || in.Arguments[0] == "download") {
+		return nil, transferUpgradeRequired()
+	}
+	slog.Log(context.Background(), logging.LevelTrace, "entering Any", "agent", in.ID)
 	// Validate that an argument was provided
 	if len(in.Arguments) < 1 {
 		err = fmt.Errorf("the Any RPC call requires an argument, have (%d): %s", len(in.Arguments), in.Arguments)
@@ -114,14 +117,7 @@ func (s *Server) Connect(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message,
 // Download is used to download the file through the corresponding agent from the provided input file path
 // in.Arguments[0] = the file path to download
 func (s *Server) Download(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
-	// Validate that an argument was provided
-	if len(in.Arguments) < 1 {
-		err = fmt.Errorf("the Download RPC call requires an argument, have (%d): %s", len(in.Arguments), in.Arguments)
-		slog.Error(err.Error())
-		return
-	}
-	return addJob(in.ID, "download", in.Arguments)
+	return nil, transferUpgradeRequired()
 }
 
 // ENV is used to view or modify a host's environment variables
@@ -800,8 +796,7 @@ func (s *Server) UnlinkAgent(ctx context.Context, in *pb.AgentCMD) (msg *pb.Mess
 // in.Arguments[0] = the source file as a base64 encoded string
 // in.Arguments[1] = the destination file path
 func (s *Server) Upload(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
-	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
-	return addJob(in.ID, "upload", in.Arguments)
+	return nil, transferUpgradeRequired()
 }
 
 // Uptime retrieves the target host's uptime. Windows only

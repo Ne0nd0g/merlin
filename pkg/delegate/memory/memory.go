@@ -47,19 +47,9 @@ func NewRepository() *Repository {
 
 // Add data to the in-memory map for the provided Agent ID
 func (r *Repository) Add(id uuid.UUID, data []byte) {
-	var exists bool
-	for k := range r.messages {
-		if id == k {
-			exists = true
-		}
-	}
 	r.Lock()
 	defer r.Unlock()
-	if exists {
-		r.messages[id] = append(r.messages[id], delegate{data: data})
-	} else {
-		r.messages[id] = []delegate{{data: data}}
-	}
+	r.messages[id] = append(r.messages[id], delegate{data: data})
 }
 
 // Get return data from the in-memory map for the provided Agent ID
@@ -76,4 +66,22 @@ func (r *Repository) Get(id uuid.UUID) [][]byte {
 		}
 	}
 	return returnMessages
+}
+
+// GetOne removes a single response without draining an unbounded aggregate.
+func (r *Repository) GetOne(id uuid.UUID) []byte {
+	r.Lock()
+	defer r.Unlock()
+	list := r.messages[id]
+	if len(list) == 0 {
+		return nil
+	}
+	data := list[0].data
+	list[0] = delegate{}
+	if len(list) == 1 {
+		delete(r.messages, id)
+	} else {
+		r.messages[id] = list[1:]
+	}
+	return data
 }

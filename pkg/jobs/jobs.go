@@ -52,15 +52,16 @@ const (
 
 // Info is a structure for holding data for single task assigned to a single agent
 type Info struct {
-	id        string    // id is a unique identifier for the job
-	agentID   uuid.UUID // ID of the agent the job belong to
-	jobType   string    // Type of job
-	token     uuid.UUID // A unique token for each task that acts like a CSRF token to prevent multiple job messages
-	status    Status    // Use JOB_ constants
-	created   time.Time // Time the job was created
-	sent      time.Time // Time the job was sent to the agent
-	completed time.Time // Time the job finished
-	command   string    // The actual command
+	transferState string    // transferState is the detailed bounded-transfer state, when applicable.
+	id            string    // id is a unique identifier for the job
+	agentID       uuid.UUID // ID of the agent the job belong to
+	jobType       string    // Type of job
+	token         uuid.UUID // A unique token for each task that acts like a CSRF token to prevent multiple job messages
+	status        Status    // Use JOB_ constants
+	created       time.Time // Time the job was created
+	sent          time.Time // Time the job was sent to the agent
+	completed     time.Time // Time the job finished
+	command       string    // The actual command
 }
 
 // NewInfo is a factory to return an Info structure used to track a job's status
@@ -150,6 +151,9 @@ func (i *Info) Status() Status {
 
 // StatusString returns the Job's status as a string
 func (i *Info) StatusString() string {
+	if i.transferState != "" {
+		return i.transferState
+	}
 	switch i.status {
 	case CREATED:
 		return "Created"
@@ -191,3 +195,24 @@ func (s Status) String() string {
 		return "Unknown"
 	}
 }
+
+// SetTransferState preserves a transfer's job identity across all phases.
+func (i *Info) SetTransferState(state string) {
+	i.transferState = state
+	switch state {
+	case "Complete":
+		i.Complete()
+	case "Canceled", "Failed":
+		i.Cancel()
+	case "Queued", "Staging", "Ready":
+		i.status = CREATED
+	default:
+		if i.sent.IsZero() {
+			i.sent = time.Now().UTC()
+		}
+		i.status = ACTIVE
+	}
+}
+
+// Type returns the original job discriminator's display name.
+func (i *Info) Type() string { return i.jobType }

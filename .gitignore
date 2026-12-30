@@ -6,3 +6,6 @@ data/log
 .idea/
 .vscode
 Notes
+
+__pycache__/
+*.pyc

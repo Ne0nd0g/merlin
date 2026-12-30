@@ -22,8 +22,9 @@ package agents
 
 // Build is a structure that holds information about an Agent's compiled build hash and the Agent's version number
 type Build struct {
-	Build   string // The agent's build hash
-	Version string // The agent's version number
+	TransferProtocol string // TransferProtocol comes from authenticated Agent information.
+	Build            string // The agent's build hash
+	Version          string // The agent's version number
 }
 
 // Host is a structure that holds information about the Host operating system an Agent is running on
