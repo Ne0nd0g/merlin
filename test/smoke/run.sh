@@ -44,6 +44,7 @@ while [ $# -gt 0 ]; do
     --file-transfer-compat-old-server-agent) FILE_TRANSFERS=1; COMPAT_AGENT_MODE=2; shift ;;
     --file-transfer-generated) FILE_TRANSFERS=1; GENERATED=1; shift ;;
     --file-transfer-peer) FILE_TRANSFERS=1; PEER=1; PEER_CASE=all; shift ;;
+    --file-transfer-peer-reverse) FILE_TRANSFERS=1; PEER=1; PEER_CASE=reverse; shift ;;
     --file-transfer-peer-udp-pair) FILE_TRANSFERS=1; PEER=1; PEER_CASE=udp-pair; shift ;;
     --file-transfer-peer-udp-download) FILE_TRANSFERS=1; PEER=1; PEER_CASE=udp-download; shift ;;
     --prepare-only) PREPARE_ONLY=1; shift ;;
@@ -62,7 +63,7 @@ while [ $# -gt 0 ]; do
       echo '       run.sh --file-transfer-memory --cli BUILT_CLI --evidence-dir NEW_DISK_DIRECTORY --prepare-only'
       echo '       run.sh --file-transfer-behavior|--file-transfer-cancel|--file-transfer-filesystem|--file-transfer-fifo|--file-transfer-saturation|--file-transfer-restart|--file-transfer-server-restart|--file-transfer-compat-old-cli --cli BUILT_CLI --evidence-dir NEW_DISK_DIRECTORY --prepare-only'
       echo '       run.sh --file-transfer-compat-old-agent|--file-transfer-compat-old-server-agent --cli BUILT_CLI --agent-binary OLD_AGENT|--server-binary OLD_SERVER --evidence-dir NEW_DISK_DIRECTORY --prepare-only'
-      echo '       run.sh --file-transfer-peer|--file-transfer-generated --cli BUILT_CLI --evidence-dir NEW_DISK_DIRECTORY --prepare-only'
+      echo '       run.sh --file-transfer-peer|--file-transfer-peer-reverse|--file-transfer-generated --cli BUILT_CLI --evidence-dir NEW_DISK_DIRECTORY --prepare-only'
       echo 'Preparation builds or copies binaries and records hashes; it starts no server, Agent or CLI.'
       exit 0 ;;
     *) echo "unsupported option: $1" >&2; exit 2 ;;

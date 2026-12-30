@@ -411,6 +411,21 @@ func runWindowsSMB(ctx context.Context, parentID string) error {
 	if err != nil || response.GetError() {
 		return fmt.Errorf("start Windows SMB listener: %v", err)
 	}
+	beforeAgents := idSet(agentIDs(ctx))
+	if winSMBReverse {
+		listenCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		defer cancel()
+		if err = runJob(listenCtx, "start Windows parent SMB reverse listener", parentID, func() (*pb.Message, error) {
+			return client.Listener(listenCtx, &pb.AgentCMD{ID: parentID, Arguments: []string{"start", "smb", winSMBPipe}})
+		}); err != nil {
+			return err
+		}
+		defer func() {
+			short, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = client.Listener(short, &pb.AgentCMD{ID: parentID, Arguments: []string{"stop", "smb", winSMBPipe}})
+		}()
+	}
 	if err = os.WriteFile(filepath.Join(workdir, "windows-smb-listener-id"), []byte(listenerID), 0600); err != nil {
 		return err
 	}
@@ -420,13 +435,14 @@ func runWindowsSMB(ctx context.Context, parentID string) error {
 	}); err != nil {
 		return fmt.Errorf("owned Windows SMB child did not start: %w", err)
 	}
-	beforeAgents := idSet(agentIDs(ctx))
 	linkCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	if err = runJob(linkCtx, "link Windows SMB peer", parentID, func() (*pb.Message, error) {
-		return client.LinkAgent(linkCtx, &pb.AgentCMD{ID: parentID, Arguments: []string{"smb", ".", winSMBPipe}})
-	}); err != nil {
-		return err
+	if !winSMBReverse {
+		if err = runJob(linkCtx, "link Windows SMB peer", parentID, func() (*pb.Message, error) {
+			return client.LinkAgent(linkCtx, &pb.AgentCMD{ID: parentID, Arguments: []string{"smb", ".", winSMBPipe}})
+		}); err != nil {
+			return err
+		}
 	}
 	childID := waitFor(linkCtx, func() (string, bool) {
 		id := firstNew(agentIDs(linkCtx), beforeAgents)
@@ -440,7 +456,7 @@ func runWindowsSMB(ctx context.Context, parentID string) error {
 	}); err != nil {
 		return err
 	}
-	if err = recordCase(transferCase{ID: "windows-smb-controls", Protocol: "SMB", Agent: childID, Issued: true, Outcome: "PASS"}); err != nil {
+	if err = recordCase(transferCase{ID: "windows-smb-controls", Protocol: windowsSMBProtocol(), Agent: childID, Issued: true, Outcome: "PASS"}); err != nil {
 		return err
 	}
 	childSession, err := startCLI(ctx, *fileTransferCLIAddress)
@@ -459,10 +475,19 @@ func runWindowsSMB(ctx context.Context, parentID string) error {
 	return checkWindowsSMBMetrics(ctx, childID)
 }
 
+// windowsSMBProtocol records the peer connection mode separately from the
+// upload/download file direction in each acceptance row.
+func windowsSMBProtocol() string {
+	if winSMBReverse {
+		return "SMB-REVERSE"
+	}
+	return "SMB-BIND"
+}
+
 // runWindowsSMBDirection compares the actual child destination against the
 // independent 4 MiB fixture after an authenticated CLI transfer.
 func runWindowsSMBDirection(ctx context.Context, session *cliSession, childID, direction string) (err error) {
-	row := transferCase{ID: "windows-smb-" + direction, Protocol: "SMB", Agent: childID, Size: 4 << 20, Outcome: "NOT RUN"}
+	row := transferCase{ID: "windows-smb-" + direction, Protocol: windowsSMBProtocol(), Agent: childID, Size: 4 << 20, Outcome: "NOT RUN"}
 	start := time.Now()
 	defer func() { err = windowsRecord(&row, start, err) }()
 	remote := strings.TrimRight(winRemoteDir, "/") + "/"
@@ -515,7 +540,7 @@ func runWindowsSMBDirection(ctx context.Context, session *cliSession, childID, d
 // checkWindowsSMBMetrics requires numeric bounds from the server and both
 // Windows Agents, plus event-driven scheduling by the SMB child.
 func checkWindowsSMBMetrics(ctx context.Context, childID string) (err error) {
-	row := transferCase{ID: "windows-smb-bounds", Protocol: "SMB", Agent: childID, Issued: true, Outcome: "NOT RUN"}
+	row := transferCase{ID: "windows-smb-bounds", Protocol: windowsSMBProtocol(), Agent: childID, Issued: true, Outcome: "NOT RUN"}
 	start := time.Now()
 	defer func() { err = windowsRecord(&row, start, err) }()
 	for _, name := range []string{"merlinAgent-parent.exe", "merlinAgent-child.exe"} {

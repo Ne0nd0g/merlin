@@ -49,7 +49,7 @@ def main():
     p.add_argument("--compat-agent-mode", type=int, choices=(1, 2), default=0)
     p.add_argument("--generated", action="store_true")
     p.add_argument("--peer", action="store_true")
-    p.add_argument("--peer-case", choices=("all", "udp-pair", "udp-download"), default="all")
+    p.add_argument("--peer-case", choices=("all", "reverse", "udp-pair", "udp-download"), default="all")
     p.add_argument("--timeout", default="180s")
     p.add_argument("--source", action="append", type=Path, default=[])
     args = p.parse_args()
@@ -190,8 +190,10 @@ def main():
         data.update(scope="real generated-file result ownership on an owned benign fixture", fixture_bytes=4<<20, cases=["generated-controls", "generated-file"])
         data["generated_conditions"] = {"producer":"tagged owned-file fixture", "result_boundary":"RunModule/minidump", "source_removed_after_completion":True}
     if args.peer:
-        data["scope"] = "real negative-wait TCP/UDP and nested peer transfer acceptance" if args.peer_case == "all" else "isolated UDP negative-wait diagnostic"
-        routes = ("udp", "tcp", "nested") if args.peer_case == "all" else ("udp",)
+        data["scope"] = ("real negative-wait TCP/UDP and nested peer transfer acceptance" if args.peer_case == "all" else
+                         "real negative-wait reverse TCP/UDP peer transfer acceptance" if args.peer_case == "reverse" else
+                         "isolated UDP negative-wait diagnostic")
+        routes = ("udp", "tcp", "nested") if args.peer_case == "all" else (("udp-reverse", "tcp-reverse") if args.peer_case == "reverse" else ("udp",))
         directions = ("download",) if args.peer_case == "udp-download" else ("upload", "download")
         data["cases"] = ["peer-controls"] + [f"peer-{route}-{direction}" for route in routes for direction in directions]
         data["fixture_bytes"] = 4 << 20

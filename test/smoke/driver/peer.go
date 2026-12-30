@@ -42,6 +42,9 @@ func runPeerTransfers(ctx context.Context, t transport, parentID, addr string) e
 	if err := recordCase(transferCase{ID: "peer-controls", Protocol: t.name, Agent: parentID, Issued: true, Outcome: "PASS"}); err != nil {
 		return err
 	}
+	if peerCase == "reverse" {
+		return runReversePeerTransfers(ctx, parentID, addr)
+	}
 	udpID, stopUDP, err := launchPeer(ctx, parentID, "udp", "19002", "udp")
 	if err != nil {
 		return err
@@ -70,6 +73,126 @@ func runPeerTransfers(ctx context.Context, t transport, parentID, addr string) e
 		return err
 	}
 	return checkPeerMetrics()
+}
+
+// runReversePeerTransfers verifies child-initiated TCP and UDP connections
+// through the same transfer path used by bind peers.
+func runReversePeerTransfers(ctx context.Context, parentID, addr string) error {
+	for _, route := range []struct{ network, port string }{{"udp", "19002"}, {"tcp", "19001"}} {
+		childID, stop, err := launchReversePeer(ctx, parentID, route.network, route.port)
+		if err != nil {
+			return err
+		}
+		defer stop()
+		if err = peerDirections(ctx, addr, childID, route.network+"-reverse"); err != nil {
+			return err
+		}
+	}
+	return checkPeerMetrics()
+}
+
+// launchReversePeer starts a listener in the parent Agent, then owns the
+// reverse child's process and server route until the returned stop call.
+func launchReversePeer(ctx context.Context, parentID, network, port string) (string, func(), error) {
+	options, err := client.GetListenerDefaultOptions(ctx, &pb.String{Data: network})
+	if err != nil {
+		return "", nil, err
+	}
+	configured := options.GetOptions()
+	configured["Name"] = "Owned " + network + " reverse peer"
+	configured["Interface"] = "127.0.0.1"
+	configured["Port"] = port
+	configured["PSK"] = psk
+	beforeListeners := idSet(listenerIDs(ctx))
+	response, err := client.CreateListener(ctx, &pb.Options{Options: configured})
+	if err != nil || response.GetError() {
+		return "", nil, fmt.Errorf("create %s reverse route: %v", network, err)
+	}
+	listenerID := firstNew(listenerIDs(ctx), beforeListeners)
+	if listenerID == "" {
+		return "", nil, fmt.Errorf("%s reverse route has no listener ID", network)
+	}
+	removeRoute := func() {
+		short, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = client.StopListener(short, &pb.ID{Id: listenerID})
+		_, _ = client.RemoveListener(short, &pb.ID{Id: listenerID})
+	}
+	response, err = client.StartListener(ctx, &pb.ID{Id: listenerID})
+	if err != nil || response.GetError() {
+		removeRoute()
+		return "", nil, fmt.Errorf("start %s reverse route: %v", network, err)
+	}
+	endpoint := net.JoinHostPort("127.0.0.1", port)
+	listenCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	if err = runJob(listenCtx, "start parent "+network+" peer listener", parentID, func() (*pb.Message, error) {
+		return client.Listener(listenCtx, &pb.AgentCMD{ID: parentID, Arguments: []string{"start", network, endpoint}})
+	}); err != nil {
+		removeRoute()
+		return "", nil, err
+	}
+	if waitFor(listenCtx, func() (string, bool) {
+		return "bound", peerPortBound(network, endpoint)
+	}) == "" {
+		removeRoute()
+		return "", nil, fmt.Errorf("parent did not bind %s reverse listener", network)
+	}
+	stopListener := func() {
+		short, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = client.Listener(short, &pb.AgentCMD{ID: parentID, Arguments: []string{"stop", network, endpoint}})
+	}
+	label := network
+	binary := filepath.Join(workdir, "merlinAgent-peer-"+label)
+	if err = copyPeerBinary(agentBin, binary); err != nil {
+		stopListener()
+		removeRoute()
+		return "", nil, err
+	}
+	log, err := os.Create(filepath.Join(workdir, "agent-peer-"+label+".log")) // #nosec G304 -- owned acceptance evidence
+	if err != nil {
+		stopListener()
+		removeRoute()
+		return "", nil, err
+	}
+	beforeAgents := idSet(agentIDs(ctx))
+	process := exec.Command(binary, "-proto", network+"-reverse", "-addr", endpoint, "-listener", listenerID, "-sleep", "-1s", "-skew", "0", "-padding", "0") // #nosec G204 -- owned loopback binary
+	process.Dir = workdir
+	process.Env = append(os.Environ(), "MERLIN_TRANSFER_EVENTS_DIR="+filepath.Join(workdir, "events"))
+	process.Stdout, process.Stderr = log, log
+	if err = process.Start(); err != nil {
+		_ = log.Close()
+		stopListener()
+		removeRoute()
+		return "", nil, err
+	}
+	stop := func() {
+		_ = process.Process.Kill()
+		_, _ = process.Process.Wait()
+		_ = log.Close()
+		stopListener()
+		removeRoute()
+	}
+	if err = recordOwnedProcess(process.Process); err != nil {
+		stop()
+		return "", nil, err
+	}
+	childID := waitFor(listenCtx, func() (string, bool) {
+		id := firstNew(agentIDs(listenCtx), beforeAgents)
+		return id, id != ""
+	})
+	if childID == "" {
+		stop()
+		return "", nil, fmt.Errorf("%s reverse child did not register", network)
+	}
+	if err = runJob(listenCtx, "pwd on "+network+" reverse child", childID, func() (*pb.Message, error) {
+		return client.PWD(listenCtx, &pb.ID{Id: childID})
+	}); err != nil {
+		stop()
+		return "", nil, err
+	}
+	return childID, stop, nil
 }
 
 // launchPeer owns both the server-side route and the exact child process. The
@@ -242,8 +365,11 @@ func peerDirections(ctx context.Context, addr, agentID, route string) error {
 func checkPeerMetrics() error {
 	values := make(map[string]map[string]int64)
 	names := []string{"merlinServer", "merlinAgent", "merlinAgent-peer-udp"}
+	if peerCase == "all" || peerCase == "reverse" {
+		names = append(names, "merlinAgent-peer-tcp")
+	}
 	if peerCase == "all" {
-		names = append(names, "merlinAgent-peer-tcp", "merlinAgent-peer-nested")
+		names = append(names, "merlinAgent-peer-nested")
 	}
 	for _, name := range names {
 		path := filepath.Join(workdir, "metrics", name+".json")
@@ -264,8 +390,11 @@ func checkPeerMetrics() error {
 		values[name] = peaks
 	}
 	children := []string{"merlinAgent-peer-udp"}
+	if peerCase == "all" || peerCase == "reverse" {
+		children = append(children, "merlinAgent-peer-tcp")
+	}
 	if peerCase == "all" {
-		children = append(children, "merlinAgent-peer-tcp", "merlinAgent-peer-nested")
+		children = append(children, "merlinAgent-peer-nested")
 	}
 	for _, name := range children {
 		file, err := os.Open(filepath.Join(workdir, "events", name+"-events.jsonl")) // #nosec G304 -- owned loopback test reads its isolated fixture or evidence path

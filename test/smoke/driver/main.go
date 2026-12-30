@@ -87,6 +87,7 @@ var (
 	winSSHConfig     string
 	winRemoteDir     string
 	winSMBPipe       string
+	winSMBReverse    bool
 	peerCase         string
 	agentURLOverride string
 )
@@ -121,13 +122,17 @@ func main() {
 	flag.StringVar(&winSSHConfig, "windows-ssh-config", "", "pinned SSH configuration for the owned Windows VM")
 	flag.StringVar(&winRemoteDir, "windows-remote-dir", "", "run-owned C:/merlin destination directory")
 	flag.StringVar(&winSMBPipe, "windows-smb-pipe", "", "run-owned Windows named pipe for SMB peer acceptance")
-	flag.StringVar(&peerCase, "peer-case", "", "all, udp-pair, or udp-download")
+	flag.BoolVar(&winSMBReverse, "windows-smb-reverse", false, "child initiates connection to owned Windows parent SMB listener")
+	flag.StringVar(&peerCase, "peer-case", "", "all, reverse, udp-pair, or udp-download")
 	flag.Parse()
 	if compatAgentMode < 0 || compatAgentMode > 2 || (compatAgentMode != 0 && (!fileTransfers || behavior || baseline)) {
 		exit("Agent compatibility requires isolated file-transfer mode")
 	}
-	if peer && (!fileTransfers || behavior || baseline || compatAgentMode != 0 || (peerCase != "all" && peerCase != "udp-pair" && peerCase != "udp-download")) {
+	if peer && (!fileTransfers || behavior || baseline || compatAgentMode != 0 || (peerCase != "all" && peerCase != "reverse" && peerCase != "udp-pair" && peerCase != "udp-download")) {
 		exit("peer mode requires isolated file-transfer builds")
+	}
+	if winSMBReverse && (!windowsMode || winSMBPipe == "") {
+		exit("reverse SMB requires an isolated Windows SMB transfer fixture")
 	}
 	if legacyCLI && !behavior {
 		exit("legacy CLI compatibility requires behavior mode")
