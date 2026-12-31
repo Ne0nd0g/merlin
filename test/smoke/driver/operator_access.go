@@ -81,7 +81,7 @@ func runOperatorAccess(ctx context.Context, allowed, listenerID string) error {
 	if err != nil {
 		return err
 	}
-	defer connection.Close()
+	defer func() { _ = connection.Close() }()
 	scoped := pb.NewMerlinClient(connection)
 	tokenCtx := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+secret)
 	rows, err := scoped.GetAgents(tokenCtx, &emptypb.Empty{})
@@ -170,7 +170,7 @@ func runOperatorAccess(ctx context.Context, allowed, listenerID string) error {
 	if err != nil {
 		return fmt.Errorf("local MCP connection: %w", err)
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil {
 		return err

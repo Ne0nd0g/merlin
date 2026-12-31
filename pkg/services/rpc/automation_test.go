@@ -189,7 +189,7 @@ func TestAutomationMCPReadToolsUseTokenPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestAutomationMCPReadToolsUseTokenPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response.Body.Close()
+	_ = response.Body.Close()
 	if response.StatusCode != http.StatusForbidden {
 		t.Fatalf("cross-origin request status: %d", response.StatusCode)
 	}
@@ -244,13 +244,17 @@ func TestAutomationGRPCPasswordAndReadToken(t *testing.T) {
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer(grpc.UnaryInterceptor(s.authentication), grpc.StreamInterceptor(s.authenticationStream))
 	pb.RegisterMerlinServer(server, s.rpcServer)
-	go server.Serve(listener)
+	go func() {
+		if err := server.Serve(listener); err != nil {
+			t.Error(err)
+		}
+	}()
 	defer server.Stop()
 	clientConn, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer clientConn.Close()
+	defer func() { _ = clientConn.Close() }()
 	client := pb.NewMerlinClient(clientConn)
 	password := metadata.AppendToOutgoingContext(context.Background(), "authorization", "test-password")
 	created, err := client.CreateAutomationToken(password, &pb.TokenCreateRequest{

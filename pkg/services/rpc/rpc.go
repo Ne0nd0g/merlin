@@ -418,7 +418,7 @@ func (s *Service) Run(addr string) error {
 				slog.Error("local MCP server stopped", "error", serveErr)
 			}
 		}()
-		defer mcpHTTP.Close()
+		defer func() { _ = mcpHTTP.Close() }()
 	}
 
 	go s.rpcServer.ListenForClientMessages()

@@ -257,7 +257,7 @@ func (s *Service) GetResult(jobID, channel string, offset uint64, maximum uint32
 		chunk.UnavailableReason = "job result file is unavailable"
 		return chunk, nil
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	chunk.Data = make([]byte, length)
 	if length > 0 {
 		if _, err := file.ReadAt(chunk.Data, int64(offset)); err != nil && err != io.EOF {

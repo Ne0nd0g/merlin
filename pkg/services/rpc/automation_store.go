@@ -296,7 +296,7 @@ func (store *automationStore) save(records map[string]automationRecord) error {
 	if err != nil {
 		return fmt.Errorf("stage automation token store: %w", err)
 	}
-	defer os.Remove(temporary.Name())
+	defer func() { _ = os.Remove(temporary.Name()) }()
 	if _, err = temporary.Write(data); err == nil {
 		err = temporary.Sync()
 	}
