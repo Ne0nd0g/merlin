@@ -88,7 +88,7 @@ func openAutomationStore(path string) (*automationStore, error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 		return nil, fmt.Errorf("automation token store must be a private regular file")
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- configured token store path is checked as a private regular file above
 	if err != nil {
 		return nil, fmt.Errorf("read automation token store: %w", err)
 	}
@@ -310,7 +310,7 @@ func (store *automationStore) save(records map[string]automationRecord) error {
 	if err := os.Rename(temporary.Name(), store.path); err != nil {
 		return fmt.Errorf("replace automation token store: %w", err)
 	}
-	dir, err := os.Open(directory)
+	dir, err := os.Open(directory) // #nosec G304 -- configured token store directory is opened only to sync the atomic replacement
 	if err == nil {
 		_ = dir.Sync()
 		_ = dir.Close()

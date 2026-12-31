@@ -3046,7 +3046,7 @@ var (
 
 func file_pkg_rpc_rpc_proto_rawDescGZIP() []byte {
 	file_pkg_rpc_rpc_proto_rawDescOnce.Do(func() {
-		file_pkg_rpc_rpc_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc)))
+		file_pkg_rpc_rpc_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc))) // #nosec G103 -- generated protobuf descriptor conversion
 	})
 	return file_pkg_rpc_rpc_proto_rawDescData
 }
@@ -3314,7 +3314,7 @@ func file_pkg_rpc_rpc_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc)), // #nosec G103 -- generated protobuf descriptor conversion
 			NumEnums:      1,
 			NumMessages:   37,
 			NumExtensions: 0,

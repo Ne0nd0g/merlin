@@ -66,7 +66,7 @@ const (
 	Merlin_Parrot_FullMethodName                    = "/rpc.Merlin/Parrot"
 	Merlin_Pipes_FullMethodName                     = "/rpc.Merlin/Pipes"
 	Merlin_PS_FullMethodName                        = "/rpc.Merlin/PS"
-	Merlin_PWD_FullMethodName                       = "/rpc.Merlin/PWD"
+	Merlin_PWD_FullMethodName                       = "/rpc.Merlin/PWD" // #nosec G101 -- generated protobuf method identifier
 	Merlin_RM_FullMethodName                        = "/rpc.Merlin/RM"
 	Merlin_RunAs_FullMethodName                     = "/rpc.Merlin/RunAs"
 	Merlin_SecureDelete_FullMethodName              = "/rpc.Merlin/SecureDelete"
@@ -75,7 +75,7 @@ const (
 	Merlin_Sleep_FullMethodName                     = "/rpc.Merlin/Sleep"
 	Merlin_Socks_FullMethodName                     = "/rpc.Merlin/Socks"
 	Merlin_SSH_FullMethodName                       = "/rpc.Merlin/SSH"
-	Merlin_Token_FullMethodName                     = "/rpc.Merlin/Token"
+	Merlin_Token_FullMethodName                     = "/rpc.Merlin/Token" // #nosec G101 -- generated protobuf method identifier
 	Merlin_Touch_FullMethodName                     = "/rpc.Merlin/Touch"
 	Merlin_UnlinkAgent_FullMethodName               = "/rpc.Merlin/UnlinkAgent"
 	Merlin_Upload_FullMethodName                    = "/rpc.Merlin/Upload"
@@ -97,9 +97,9 @@ const (
 	Merlin_GetAgentActiveJobs_FullMethodName        = "/rpc.Merlin/GetAgentActiveJobs"
 	Merlin_ListJobs_FullMethodName                  = "/rpc.Merlin/ListJobs"
 	Merlin_GetJobResult_FullMethodName              = "/rpc.Merlin/GetJobResult"
-	Merlin_CreateAutomationToken_FullMethodName     = "/rpc.Merlin/CreateAutomationToken"
-	Merlin_ListAutomationTokens_FullMethodName      = "/rpc.Merlin/ListAutomationTokens"
-	Merlin_RevokeAutomationToken_FullMethodName     = "/rpc.Merlin/RevokeAutomationToken"
+	Merlin_CreateAutomationToken_FullMethodName     = "/rpc.Merlin/CreateAutomationToken" // #nosec G101 -- generated protobuf method identifier
+	Merlin_ListAutomationTokens_FullMethodName      = "/rpc.Merlin/ListAutomationTokens" // #nosec G101 -- generated protobuf method identifier
+	Merlin_RevokeAutomationToken_FullMethodName     = "/rpc.Merlin/RevokeAutomationToken" // #nosec G101 -- generated protobuf method identifier
 	Merlin_CreateListener_FullMethodName            = "/rpc.Merlin/CreateListener"
 	Merlin_GetListenerIDs_FullMethodName            = "/rpc.Merlin/GetListenerIDs"
 	Merlin_GetListeners_FullMethodName              = "/rpc.Merlin/GetListeners"

@@ -251,7 +251,7 @@ func (s *Service) GetResult(jobID, channel string, offset uint64, maximum uint32
 	if remaining < length {
 		length = remaining
 	}
-	file, err := os.Open(path)
+	file, err := os.Open(path) // #nosec G304 -- file name is a hash of a verified job ID inside the private result spool
 	if err != nil {
 		chunk.State = "unavailable"
 		chunk.UnavailableReason = "job result file is unavailable"
