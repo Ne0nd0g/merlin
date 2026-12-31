@@ -66,7 +66,7 @@ const (
 	Merlin_Parrot_FullMethodName                    = "/rpc.Merlin/Parrot"
 	Merlin_Pipes_FullMethodName                     = "/rpc.Merlin/Pipes"
 	Merlin_PS_FullMethodName                        = "/rpc.Merlin/PS"
-	Merlin_PWD_FullMethodName                       = "/rpc.Merlin/PWD" // #nosec G101 -- generated protobuf method identifier
+	Merlin_PWD_FullMethodName                       = "/rpc.Merlin/PWD"
 	Merlin_RM_FullMethodName                        = "/rpc.Merlin/RM"
 	Merlin_RunAs_FullMethodName                     = "/rpc.Merlin/RunAs"
 	Merlin_SecureDelete_FullMethodName              = "/rpc.Merlin/SecureDelete"
@@ -75,7 +75,7 @@ const (
 	Merlin_Sleep_FullMethodName                     = "/rpc.Merlin/Sleep"
 	Merlin_Socks_FullMethodName                     = "/rpc.Merlin/Socks"
 	Merlin_SSH_FullMethodName                       = "/rpc.Merlin/SSH"
-	Merlin_Token_FullMethodName                     = "/rpc.Merlin/Token" // #nosec G101 -- generated protobuf method identifier
+	Merlin_Token_FullMethodName                     = "/rpc.Merlin/Token"
 	Merlin_Touch_FullMethodName                     = "/rpc.Merlin/Touch"
 	Merlin_UnlinkAgent_FullMethodName               = "/rpc.Merlin/UnlinkAgent"
 	Merlin_Upload_FullMethodName                    = "/rpc.Merlin/Upload"
@@ -95,6 +95,11 @@ const (
 	Merlin_GetAllActiveJobs_FullMethodName          = "/rpc.Merlin/GetAllActiveJobs"
 	Merlin_GetAgentJobs_FullMethodName              = "/rpc.Merlin/GetAgentJobs"
 	Merlin_GetAgentActiveJobs_FullMethodName        = "/rpc.Merlin/GetAgentActiveJobs"
+	Merlin_ListJobs_FullMethodName                  = "/rpc.Merlin/ListJobs"
+	Merlin_GetJobResult_FullMethodName              = "/rpc.Merlin/GetJobResult"
+	Merlin_CreateAutomationToken_FullMethodName     = "/rpc.Merlin/CreateAutomationToken"
+	Merlin_ListAutomationTokens_FullMethodName      = "/rpc.Merlin/ListAutomationTokens"
+	Merlin_RevokeAutomationToken_FullMethodName     = "/rpc.Merlin/RevokeAutomationToken"
 	Merlin_CreateListener_FullMethodName            = "/rpc.Merlin/CreateListener"
 	Merlin_GetListenerIDs_FullMethodName            = "/rpc.Merlin/GetListenerIDs"
 	Merlin_GetListeners_FullMethodName              = "/rpc.Merlin/GetListeners"
@@ -195,6 +200,12 @@ type MerlinClient interface {
 	GetAllActiveJobs(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*Jobs, error)
 	GetAgentJobs(ctx context.Context, in *ID, opts ...grpc.CallOption) (*Jobs, error)
 	GetAgentActiveJobs(ctx context.Context, in *ID, opts ...grpc.CallOption) (*Jobs, error)
+	ListJobs(ctx context.Context, in *JobListRequest, opts ...grpc.CallOption) (*JobsPage, error)
+	GetJobResult(ctx context.Context, in *JobResultRequest, opts ...grpc.CallOption) (*JobResultChunk, error)
+	// Password-only management of automation credentials.
+	CreateAutomationToken(ctx context.Context, in *TokenCreateRequest, opts ...grpc.CallOption) (*TokenCreated, error)
+	ListAutomationTokens(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*TokenList, error)
+	RevokeAutomationToken(ctx context.Context, in *ID, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Listener
 	CreateListener(ctx context.Context, in *Options, opts ...grpc.CallOption) (*Message, error)
 	GetListenerIDs(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*Slice, error)
@@ -964,6 +975,56 @@ func (c *merlinClient) GetAgentActiveJobs(ctx context.Context, in *ID, opts ...g
 	return out, nil
 }
 
+func (c *merlinClient) ListJobs(ctx context.Context, in *JobListRequest, opts ...grpc.CallOption) (*JobsPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(JobsPage)
+	err := c.cc.Invoke(ctx, Merlin_ListJobs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *merlinClient) GetJobResult(ctx context.Context, in *JobResultRequest, opts ...grpc.CallOption) (*JobResultChunk, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(JobResultChunk)
+	err := c.cc.Invoke(ctx, Merlin_GetJobResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *merlinClient) CreateAutomationToken(ctx context.Context, in *TokenCreateRequest, opts ...grpc.CallOption) (*TokenCreated, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TokenCreated)
+	err := c.cc.Invoke(ctx, Merlin_CreateAutomationToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *merlinClient) ListAutomationTokens(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*TokenList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TokenList)
+	err := c.cc.Invoke(ctx, Merlin_ListAutomationTokens_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *merlinClient) RevokeAutomationToken(ctx context.Context, in *ID, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, Merlin_RevokeAutomationToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *merlinClient) CreateListener(ctx context.Context, in *Options, opts ...grpc.CallOption) (*Message, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Message)
@@ -1206,6 +1267,12 @@ type MerlinServer interface {
 	GetAllActiveJobs(context.Context, *emptypb.Empty) (*Jobs, error)
 	GetAgentJobs(context.Context, *ID) (*Jobs, error)
 	GetAgentActiveJobs(context.Context, *ID) (*Jobs, error)
+	ListJobs(context.Context, *JobListRequest) (*JobsPage, error)
+	GetJobResult(context.Context, *JobResultRequest) (*JobResultChunk, error)
+	// Password-only management of automation credentials.
+	CreateAutomationToken(context.Context, *TokenCreateRequest) (*TokenCreated, error)
+	ListAutomationTokens(context.Context, *emptypb.Empty) (*TokenList, error)
+	RevokeAutomationToken(context.Context, *ID) (*emptypb.Empty, error)
 	// Listener
 	CreateListener(context.Context, *Options) (*Message, error)
 	GetListenerIDs(context.Context, *emptypb.Empty) (*Slice, error)
@@ -1451,6 +1518,21 @@ func (UnimplementedMerlinServer) GetAgentJobs(context.Context, *ID) (*Jobs, erro
 }
 func (UnimplementedMerlinServer) GetAgentActiveJobs(context.Context, *ID) (*Jobs, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetAgentActiveJobs not implemented")
+}
+func (UnimplementedMerlinServer) ListJobs(context.Context, *JobListRequest) (*JobsPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListJobs not implemented")
+}
+func (UnimplementedMerlinServer) GetJobResult(context.Context, *JobResultRequest) (*JobResultChunk, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetJobResult not implemented")
+}
+func (UnimplementedMerlinServer) CreateAutomationToken(context.Context, *TokenCreateRequest) (*TokenCreated, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateAutomationToken not implemented")
+}
+func (UnimplementedMerlinServer) ListAutomationTokens(context.Context, *emptypb.Empty) (*TokenList, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAutomationTokens not implemented")
+}
+func (UnimplementedMerlinServer) RevokeAutomationToken(context.Context, *ID) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method RevokeAutomationToken not implemented")
 }
 func (UnimplementedMerlinServer) CreateListener(context.Context, *Options) (*Message, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateListener not implemented")
@@ -2817,6 +2899,96 @@ func _Merlin_GetAgentActiveJobs_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Merlin_ListJobs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(JobListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerlinServer).ListJobs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Merlin_ListJobs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerlinServer).ListJobs(ctx, req.(*JobListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Merlin_GetJobResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(JobResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerlinServer).GetJobResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Merlin_GetJobResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerlinServer).GetJobResult(ctx, req.(*JobResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Merlin_CreateAutomationToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TokenCreateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerlinServer).CreateAutomationToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Merlin_CreateAutomationToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerlinServer).CreateAutomationToken(ctx, req.(*TokenCreateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Merlin_ListAutomationTokens_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerlinServer).ListAutomationTokens(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Merlin_ListAutomationTokens_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerlinServer).ListAutomationTokens(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Merlin_RevokeAutomationToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ID)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerlinServer).RevokeAutomationToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Merlin_RevokeAutomationToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerlinServer).RevokeAutomationToken(ctx, req.(*ID))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Merlin_CreateListener_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Options)
 	if err := dec(in); err != nil {
@@ -3395,6 +3567,26 @@ var Merlin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAgentActiveJobs",
 			Handler:    _Merlin_GetAgentActiveJobs_Handler,
+		},
+		{
+			MethodName: "ListJobs",
+			Handler:    _Merlin_ListJobs_Handler,
+		},
+		{
+			MethodName: "GetJobResult",
+			Handler:    _Merlin_GetJobResult_Handler,
+		},
+		{
+			MethodName: "CreateAutomationToken",
+			Handler:    _Merlin_CreateAutomationToken_Handler,
+		},
+		{
+			MethodName: "ListAutomationTokens",
+			Handler:    _Merlin_ListAutomationTokens_Handler,
+		},
+		{
+			MethodName: "RevokeAutomationToken",
+			Handler:    _Merlin_RevokeAutomationToken_Handler,
 		},
 		{
 			MethodName: "CreateListener",

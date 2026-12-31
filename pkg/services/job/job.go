@@ -51,6 +51,7 @@ type Service struct {
 	jobRepo      infoJobs.Repository
 	messageRepo  message.Repository
 	agentService *agent.Service
+	results      *resultStore // results holds verified job-indexed output for scoped readers
 }
 
 // memoryService is an in-memory instantiation of the Agent service so that it can be used by others
@@ -712,6 +713,7 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 
 			// Verify that the job contains the correct token and that it was not yet completed
 			err = s.checkJob(job)
+			verifiedResult := err == nil && jobInfo.AgentID() == job.AgentID
 			if err != nil {
 
 				// Agent will send back error messages that are not the result of a job
@@ -733,6 +735,9 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 				if !ok {
 					return fmt.Errorf("pkg/services/job.Handler(): expected a jobs.Results payload for job %s, received %T", job.ID, job.Payload)
 				}
+				if verifiedResult {
+					s.retainResult(job.ID, result.Stdout, result.Stderr, "")
+				}
 				if len(result.Stdout) > 0 {
 					a.Log(fmt.Sprintf("Command Results (stdout):\r\n%s", result.Stdout))
 					userMessage = message.NewMessage(message.Success, result.Stdout)
@@ -752,6 +757,9 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 				if err != nil {
 					return err
 				}
+				if verifiedResult {
+					s.retainResult(job.ID, "", "", `{"kind":"agent_info","state":"updated"}`)
+				}
 				msg := fmt.Sprintf("Results of job %s for agent %s at %s", job.ID, job.AgentID, time.Now().UTC().Format(time.RFC3339))
 				msg += fmt.Sprintf("\n\tConfiguration data received for Agent %s and updated. Issue the \"info\" command to view it.", job.AgentID)
 				userMessage := message.NewMessage(message.Note, msg)
@@ -765,6 +773,9 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 			case jobs.SOCKS:
 				// Send to SOCKS client
 				socks.In(job)
+				if verifiedResult {
+					s.retainResult(job.ID, "", "", `{"kind":"socks","state":"update_received"}`)
+				}
 			}
 			// Update Jobs Info structure
 

@@ -72,6 +72,7 @@ var (
 	workdir          string
 	perTO            time.Duration
 	fileTransfers    bool
+	operatorAccess   bool
 	baseline         bool
 	cliBin           string
 	ptyHelper        string
@@ -108,6 +109,7 @@ func main() {
 	flag.DurationVar(&perTO, "timeout", 60*time.Second, "per-transport timeout")
 	flag.BoolVar(&baseline, "baseline", false, "old-binary control followed by expected large-transfer failure")
 	flag.BoolVar(&fileTransfers, "file-transfers", false, "exercise the bounded transfer acceptance cases")
+	flag.BoolVar(&operatorAccess, "operator-access", false, "exercise password CLI and scoped gRPC/MCP access")
 	flag.StringVar(&cliBin, "cli", "", "path to the built interactive CLI")
 	flag.StringVar(&ptyHelper, "pty-helper", "", "path to the owned CLI PTY controller")
 	flag.Int64Var(&memorySize, "memory-size", 0, "frozen measured memory fixture size")
@@ -210,7 +212,7 @@ func main() {
 
 	if windowsMode {
 		transports = []transport{transports[2]}
-	} else if baseline || memorySize > 0 || behavior || compatAgentMode != 0 || peer || generated {
+	} else if baseline || memorySize > 0 || behavior || compatAgentMode != 0 || peer || generated || operatorAccess {
 		transports = transports[:1]
 	}
 	fmt.Printf("Running %d transports (per-transport timeout %s)\n", len(transports), perTO)
@@ -310,6 +312,11 @@ func runTransport(t transport, certPath, keyPath string) error {
 		return client.PWD(ctx, &pb.ID{Id: agentID})
 	}); err != nil {
 		return err
+	}
+	if operatorAccess && t.name == "HTTP" {
+		if err = runOperatorAccess(ctx, agentID, lid); err != nil {
+			return err
+		}
 	}
 	// The pinned old server can crash during unrelated listener restarts. The
 	// compatibility check reaches its real old-file controls on one Agent.

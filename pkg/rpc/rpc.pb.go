@@ -642,6 +642,7 @@ type Job struct {
 	Completed     string                 `protobuf:"bytes,5,opt,name=Completed,proto3" json:"Completed,omitempty"`
 	Status        string                 `protobuf:"bytes,6,opt,name=Status,proto3" json:"Status,omitempty"`
 	Sent          string                 `protobuf:"bytes,7,opt,name=Sent,proto3" json:"Sent,omitempty"`
+	Kind          string                 `protobuf:"bytes,8,opt,name=Kind,proto3" json:"Kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -725,6 +726,13 @@ func (x *Job) GetSent() string {
 	return ""
 }
 
+func (x *Job) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
 type Jobs struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Jobs          []*Job                 `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
@@ -769,6 +777,598 @@ func (x *Jobs) GetJobs() []*Job {
 	return nil
 }
 
+type JobListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Offset        uint32                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Limit         uint32                 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobListRequest) Reset() {
+	*x = JobListRequest{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobListRequest) ProtoMessage() {}
+
+func (x *JobListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobListRequest.ProtoReflect.Descriptor instead.
+func (*JobListRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *JobListRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *JobListRequest) GetOffset() uint32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *JobListRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type JobsPage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Jobs          []*Job                 `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
+	NextOffset    uint32                 `protobuf:"varint,2,opt,name=next_offset,json=nextOffset,proto3" json:"next_offset,omitempty"`
+	HasMore       bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobsPage) Reset() {
+	*x = JobsPage{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobsPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobsPage) ProtoMessage() {}
+
+func (x *JobsPage) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobsPage.ProtoReflect.Descriptor instead.
+func (*JobsPage) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *JobsPage) GetJobs() []*Job {
+	if x != nil {
+		return x.Jobs
+	}
+	return nil
+}
+
+func (x *JobsPage) GetNextOffset() uint32 {
+	if x != nil {
+		return x.NextOffset
+	}
+	return 0
+}
+
+func (x *JobsPage) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+type JobResultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Channel       string                 `protobuf:"bytes,2,opt,name=channel,proto3" json:"channel,omitempty"` // stdout, stderr, or summary
+	Offset        uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	MaxBytes      uint32                 `protobuf:"varint,4,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobResultRequest) Reset() {
+	*x = JobResultRequest{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobResultRequest) ProtoMessage() {}
+
+func (x *JobResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobResultRequest.ProtoReflect.Descriptor instead.
+func (*JobResultRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *JobResultRequest) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *JobResultRequest) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+func (x *JobResultRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *JobResultRequest) GetMaxBytes() uint32 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
+type JobResultChunk struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	JobId             string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	AgentId           string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Kind              string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	State             string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"` // pending, complete, missing, or unavailable
+	Channel           string                 `protobuf:"bytes,5,opt,name=channel,proto3" json:"channel,omitempty"`
+	Data              []byte                 `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`
+	TotalBytes        uint64                 `protobuf:"varint,7,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	NextOffset        uint64                 `protobuf:"varint,8,opt,name=next_offset,json=nextOffset,proto3" json:"next_offset,omitempty"`
+	Finished          bool                   `protobuf:"varint,9,opt,name=finished,proto3" json:"finished,omitempty"`
+	UnavailableReason string                 `protobuf:"bytes,10,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"`
+	ReceivedUnix      int64                  `protobuf:"varint,11,opt,name=received_unix,json=receivedUnix,proto3" json:"received_unix,omitempty"` // verified Agent result receipt, when available
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *JobResultChunk) Reset() {
+	*x = JobResultChunk{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobResultChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobResultChunk) ProtoMessage() {}
+
+func (x *JobResultChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobResultChunk.ProtoReflect.Descriptor instead.
+func (*JobResultChunk) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *JobResultChunk) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *JobResultChunk) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *JobResultChunk) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *JobResultChunk) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *JobResultChunk) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+func (x *JobResultChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *JobResultChunk) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *JobResultChunk) GetNextOffset() uint64 {
+	if x != nil {
+		return x.NextOffset
+	}
+	return 0
+}
+
+func (x *JobResultChunk) GetFinished() bool {
+	if x != nil {
+		return x.Finished
+	}
+	return false
+}
+
+func (x *JobResultChunk) GetUnavailableReason() string {
+	if x != nil {
+		return x.UnavailableReason
+	}
+	return ""
+}
+
+func (x *JobResultChunk) GetReceivedUnix() int64 {
+	if x != nil {
+		return x.ReceivedUnix
+	}
+	return 0
+}
+
+type TokenCreateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Label         string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	Scopes        []string               `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	CallbackIds   []string               `protobuf:"bytes,3,rep,name=callback_ids,json=callbackIds,proto3" json:"callback_ids,omitempty"`
+	ListenerIds   []string               `protobuf:"bytes,4,rep,name=listener_ids,json=listenerIds,proto3" json:"listener_ids,omitempty"`
+	ExpiresUnix   int64                  `protobuf:"varint,5,opt,name=expires_unix,json=expiresUnix,proto3" json:"expires_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenCreateRequest) Reset() {
+	*x = TokenCreateRequest{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenCreateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenCreateRequest) ProtoMessage() {}
+
+func (x *TokenCreateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenCreateRequest.ProtoReflect.Descriptor instead.
+func (*TokenCreateRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *TokenCreateRequest) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *TokenCreateRequest) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *TokenCreateRequest) GetCallbackIds() []string {
+	if x != nil {
+		return x.CallbackIds
+	}
+	return nil
+}
+
+func (x *TokenCreateRequest) GetListenerIds() []string {
+	if x != nil {
+		return x.ListenerIds
+	}
+	return nil
+}
+
+func (x *TokenCreateRequest) GetExpiresUnix() int64 {
+	if x != nil {
+		return x.ExpiresUnix
+	}
+	return 0
+}
+
+type TokenCreated struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Secret        string                 `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	ExpiresUnix   int64                  `protobuf:"varint,3,opt,name=expires_unix,json=expiresUnix,proto3" json:"expires_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenCreated) Reset() {
+	*x = TokenCreated{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenCreated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenCreated) ProtoMessage() {}
+
+func (x *TokenCreated) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenCreated.ProtoReflect.Descriptor instead.
+func (*TokenCreated) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TokenCreated) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *TokenCreated) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+func (x *TokenCreated) GetExpiresUnix() int64 {
+	if x != nil {
+		return x.ExpiresUnix
+	}
+	return 0
+}
+
+type TokenMetadata struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Scopes        []string               `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	CallbackIds   []string               `protobuf:"bytes,4,rep,name=callback_ids,json=callbackIds,proto3" json:"callback_ids,omitempty"`
+	ListenerIds   []string               `protobuf:"bytes,5,rep,name=listener_ids,json=listenerIds,proto3" json:"listener_ids,omitempty"`
+	CreatedUnix   int64                  `protobuf:"varint,6,opt,name=created_unix,json=createdUnix,proto3" json:"created_unix,omitempty"`
+	ExpiresUnix   int64                  `protobuf:"varint,7,opt,name=expires_unix,json=expiresUnix,proto3" json:"expires_unix,omitempty"`
+	Revoked       bool                   `protobuf:"varint,8,opt,name=revoked,proto3" json:"revoked,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenMetadata) Reset() {
+	*x = TokenMetadata{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenMetadata) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenMetadata) ProtoMessage() {}
+
+func (x *TokenMetadata) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenMetadata.ProtoReflect.Descriptor instead.
+func (*TokenMetadata) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TokenMetadata) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *TokenMetadata) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *TokenMetadata) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *TokenMetadata) GetCallbackIds() []string {
+	if x != nil {
+		return x.CallbackIds
+	}
+	return nil
+}
+
+func (x *TokenMetadata) GetListenerIds() []string {
+	if x != nil {
+		return x.ListenerIds
+	}
+	return nil
+}
+
+func (x *TokenMetadata) GetCreatedUnix() int64 {
+	if x != nil {
+		return x.CreatedUnix
+	}
+	return 0
+}
+
+func (x *TokenMetadata) GetExpiresUnix() int64 {
+	if x != nil {
+		return x.ExpiresUnix
+	}
+	return 0
+}
+
+func (x *TokenMetadata) GetRevoked() bool {
+	if x != nil {
+		return x.Revoked
+	}
+	return false
+}
+
+type TokenList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tokens        []*TokenMetadata       `protobuf:"bytes,1,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenList) Reset() {
+	*x = TokenList{}
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenList) ProtoMessage() {}
+
+func (x *TokenList) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenList.ProtoReflect.Descriptor instead.
+func (*TokenList) Descriptor() ([]byte, []int) {
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *TokenList) GetTokens() []*TokenMetadata {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
 type Message struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Level         MessageLevel           `protobuf:"varint,1,opt,name=level,proto3,enum=rpc.MessageLevel" json:"level,omitempty"`
@@ -781,7 +1381,7 @@ type Message struct {
 
 func (x *Message) Reset() {
 	*x = Message{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[9]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -793,7 +1393,7 @@ func (x *Message) String() string {
 func (*Message) ProtoMessage() {}
 
 func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[9]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -806,7 +1406,7 @@ func (x *Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Message.ProtoReflect.Descriptor instead.
 func (*Message) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{9}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Message) GetLevel() MessageLevel {
@@ -846,7 +1446,7 @@ type Messages struct {
 
 func (x *Messages) Reset() {
 	*x = Messages{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[10]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -858,7 +1458,7 @@ func (x *Messages) String() string {
 func (*Messages) ProtoMessage() {}
 
 func (x *Messages) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[10]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -871,7 +1471,7 @@ func (x *Messages) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Messages.ProtoReflect.Descriptor instead.
 func (*Messages) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{10}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Messages) GetMessages() []*Message {
@@ -890,7 +1490,7 @@ type Options struct {
 
 func (x *Options) Reset() {
 	*x = Options{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[11]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +1502,7 @@ func (x *Options) String() string {
 func (*Options) ProtoMessage() {}
 
 func (x *Options) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[11]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1515,7 @@ func (x *Options) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Options.ProtoReflect.Descriptor instead.
 func (*Options) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{11}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Options) GetOptions() map[string]string {
@@ -935,7 +1535,7 @@ type TableRows struct {
 
 func (x *TableRows) Reset() {
 	*x = TableRows{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[12]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -947,7 +1547,7 @@ func (x *TableRows) String() string {
 func (*TableRows) ProtoMessage() {}
 
 func (x *TableRows) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[12]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -960,7 +1560,7 @@ func (x *TableRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableRows.ProtoReflect.Descriptor instead.
 func (*TableRows) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{12}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TableRows) GetRow() []string {
@@ -981,7 +1581,7 @@ type TableData struct {
 
 func (x *TableData) Reset() {
 	*x = TableData{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[13]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -993,7 +1593,7 @@ func (x *TableData) String() string {
 func (*TableData) ProtoMessage() {}
 
 func (x *TableData) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[13]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1006,7 +1606,7 @@ func (x *TableData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableData.ProtoReflect.Descriptor instead.
 func (*TableData) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{13}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TableData) GetHeader() []string {
@@ -1032,7 +1632,7 @@ type Slice struct {
 
 func (x *Slice) Reset() {
 	*x = Slice{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[14]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1044,7 +1644,7 @@ func (x *Slice) String() string {
 func (*Slice) ProtoMessage() {}
 
 func (x *Slice) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[14]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1057,7 +1657,7 @@ func (x *Slice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Slice.ProtoReflect.Descriptor instead.
 func (*Slice) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{14}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Slice) GetData() []string {
@@ -1077,7 +1677,7 @@ type Group struct {
 
 func (x *Group) Reset() {
 	*x = Group{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[15]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1089,7 +1689,7 @@ func (x *Group) String() string {
 func (*Group) ProtoMessage() {}
 
 func (x *Group) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[15]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1102,7 +1702,7 @@ func (x *Group) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Group.ProtoReflect.Descriptor instead.
 func (*Group) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{15}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Group) GetGroup() string {
@@ -1129,7 +1729,7 @@ type GroupMember struct {
 
 func (x *GroupMember) Reset() {
 	*x = GroupMember{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[16]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1141,7 +1741,7 @@ func (x *GroupMember) String() string {
 func (*GroupMember) ProtoMessage() {}
 
 func (x *GroupMember) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[16]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1154,7 +1754,7 @@ func (x *GroupMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupMember.ProtoReflect.Descriptor instead.
 func (*GroupMember) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{16}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GroupMember) GetGroup() string {
@@ -1180,7 +1780,7 @@ type GroupMembers struct {
 
 func (x *GroupMembers) Reset() {
 	*x = GroupMembers{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[17]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1192,7 +1792,7 @@ func (x *GroupMembers) String() string {
 func (*GroupMembers) ProtoMessage() {}
 
 func (x *GroupMembers) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[17]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1205,7 +1805,7 @@ func (x *GroupMembers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupMembers.ProtoReflect.Descriptor instead.
 func (*GroupMembers) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{17}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GroupMembers) GetMembers() []*GroupMember {
@@ -1224,7 +1824,7 @@ type String struct {
 
 func (x *String) Reset() {
 	*x = String{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[18]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1236,7 +1836,7 @@ func (x *String) String() string {
 func (*String) ProtoMessage() {}
 
 func (x *String) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[18]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1249,7 +1849,7 @@ func (x *String) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use String.ProtoReflect.Descriptor instead.
 func (*String) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{18}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *String) GetData() string {
@@ -1272,7 +1872,7 @@ type ModuleOption struct {
 
 func (x *ModuleOption) Reset() {
 	*x = ModuleOption{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[19]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1284,7 +1884,7 @@ func (x *ModuleOption) String() string {
 func (*ModuleOption) ProtoMessage() {}
 
 func (x *ModuleOption) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[19]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1297,7 +1897,7 @@ func (x *ModuleOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModuleOption.ProtoReflect.Descriptor instead.
 func (*ModuleOption) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{19}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ModuleOption) GetName() string {
@@ -1360,7 +1960,7 @@ type Module struct {
 
 func (x *Module) Reset() {
 	*x = Module{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[20]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1372,7 +1972,7 @@ func (x *Module) String() string {
 func (*Module) ProtoMessage() {}
 
 func (x *Module) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[20]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1385,7 +1985,7 @@ func (x *Module) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Module.ProtoReflect.Descriptor instead.
 func (*Module) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{20}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Module) GetID() string {
@@ -1521,7 +2121,7 @@ type ModuleRun struct {
 
 func (x *ModuleRun) Reset() {
 	*x = ModuleRun{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[21]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1533,7 +2133,7 @@ func (x *ModuleRun) String() string {
 func (*ModuleRun) ProtoMessage() {}
 
 func (x *ModuleRun) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[21]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1546,7 +2146,7 @@ func (x *ModuleRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModuleRun.ProtoReflect.Descriptor instead.
 func (*ModuleRun) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{21}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ModuleRun) GetName() string {
@@ -1601,7 +2201,7 @@ type Login struct {
 
 func (x *Login) Reset() {
 	*x = Login{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[22]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1613,7 +2213,7 @@ func (x *Login) String() string {
 func (*Login) ProtoMessage() {}
 
 func (x *Login) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[22]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1626,7 +2226,7 @@ func (x *Login) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Login.ProtoReflect.Descriptor instead.
 func (*Login) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{22}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Login) GetUsername() string {
@@ -1656,7 +2256,7 @@ type TransferSupport struct {
 
 func (x *TransferSupport) Reset() {
 	*x = TransferSupport{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[23]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +2268,7 @@ func (x *TransferSupport) String() string {
 func (*TransferSupport) ProtoMessage() {}
 
 func (x *TransferSupport) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[23]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +2281,7 @@ func (x *TransferSupport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferSupport.ProtoReflect.Descriptor instead.
 func (*TransferSupport) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{23}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *TransferSupport) GetProtocol() string {
@@ -1726,7 +2326,7 @@ type TransferRequest struct {
 
 func (x *TransferRequest) Reset() {
 	*x = TransferRequest{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[24]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1738,7 +2338,7 @@ func (x *TransferRequest) String() string {
 func (*TransferRequest) ProtoMessage() {}
 
 func (x *TransferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[24]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1751,7 +2351,7 @@ func (x *TransferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferRequest.ProtoReflect.Descriptor instead.
 func (*TransferRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{24}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TransferRequest) GetAgentId() string {
@@ -1807,7 +2407,7 @@ type TransferContent struct {
 
 func (x *TransferContent) Reset() {
 	*x = TransferContent{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[25]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1819,7 +2419,7 @@ func (x *TransferContent) String() string {
 func (*TransferContent) ProtoMessage() {}
 
 func (x *TransferContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[25]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1832,7 +2432,7 @@ func (x *TransferContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferContent.ProtoReflect.Descriptor instead.
 func (*TransferContent) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{25}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TransferContent) GetJobId() string {
@@ -1910,7 +2510,7 @@ type TransferStatus struct {
 
 func (x *TransferStatus) Reset() {
 	*x = TransferStatus{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[26]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1922,7 +2522,7 @@ func (x *TransferStatus) String() string {
 func (*TransferStatus) ProtoMessage() {}
 
 func (x *TransferStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[26]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1935,7 +2535,7 @@ func (x *TransferStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferStatus.ProtoReflect.Descriptor instead.
 func (*TransferStatus) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{26}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TransferStatus) GetJobId() string {
@@ -2066,7 +2666,7 @@ type TransferList struct {
 
 func (x *TransferList) Reset() {
 	*x = TransferList{}
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[27]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2078,7 +2678,7 @@ func (x *TransferList) String() string {
 func (*TransferList) ProtoMessage() {}
 
 func (x *TransferList) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_rpc_rpc_proto_msgTypes[27]
+	mi := &file_pkg_rpc_rpc_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2091,7 +2691,7 @@ func (x *TransferList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferList.ProtoReflect.Descriptor instead.
 func (*TransferList) Descriptor() ([]byte, []int) {
-	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{27}
+	return file_pkg_rpc_rpc_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *TransferList) GetTransfers() []*TransferStatus {
@@ -2152,7 +2752,7 @@ const file_pkg_rpc_rpc_proto_rawDesc = "" +
 	"\x06Domain\x18\x06 \x01(\tR\x06Domain\"8\n" +
 	"\bAgentCMD\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x1c\n" +
-	"\targuments\x18\x02 \x03(\tR\targuments\"\xad\x01\n" +
+	"\targuments\x18\x02 \x03(\tR\targuments\"\xc1\x01\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x18\n" +
 	"\aAgentID\x18\x02 \x01(\tR\aAgentID\x12\x18\n" +
@@ -2160,9 +2760,60 @@ const file_pkg_rpc_rpc_proto_rawDesc = "" +
 	"\aCreated\x18\x04 \x01(\tR\aCreated\x12\x1c\n" +
 	"\tCompleted\x18\x05 \x01(\tR\tCompleted\x12\x16\n" +
 	"\x06Status\x18\x06 \x01(\tR\x06Status\x12\x12\n" +
-	"\x04Sent\x18\a \x01(\tR\x04Sent\"$\n" +
+	"\x04Sent\x18\a \x01(\tR\x04Sent\x12\x12\n" +
+	"\x04Kind\x18\b \x01(\tR\x04Kind\"$\n" +
 	"\x04Jobs\x12\x1c\n" +
-	"\x04jobs\x18\x01 \x03(\v2\b.rpc.JobR\x04jobs\"\x80\x01\n" +
+	"\x04jobs\x18\x01 \x03(\v2\b.rpc.JobR\x04jobs\"Y\n" +
+	"\x0eJobListRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\rR\x06offset\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\"d\n" +
+	"\bJobsPage\x12\x1c\n" +
+	"\x04jobs\x18\x01 \x03(\v2\b.rpc.JobR\x04jobs\x12\x1f\n" +
+	"\vnext_offset\x18\x02 \x01(\rR\n" +
+	"nextOffset\x12\x19\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\"x\n" +
+	"\x10JobResultRequest\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x18\n" +
+	"\achannel\x18\x02 \x01(\tR\achannel\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\x12\x1b\n" +
+	"\tmax_bytes\x18\x04 \x01(\rR\bmaxBytes\"\xcc\x02\n" +
+	"\x0eJobResultChunk\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x19\n" +
+	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x18\n" +
+	"\achannel\x18\x05 \x01(\tR\achannel\x12\x12\n" +
+	"\x04data\x18\x06 \x01(\fR\x04data\x12\x1f\n" +
+	"\vtotal_bytes\x18\a \x01(\x04R\n" +
+	"totalBytes\x12\x1f\n" +
+	"\vnext_offset\x18\b \x01(\x04R\n" +
+	"nextOffset\x12\x1a\n" +
+	"\bfinished\x18\t \x01(\bR\bfinished\x12-\n" +
+	"\x12unavailable_reason\x18\n" +
+	" \x01(\tR\x11unavailableReason\x12#\n" +
+	"\rreceived_unix\x18\v \x01(\x03R\freceivedUnix\"\xab\x01\n" +
+	"\x12TokenCreateRequest\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x16\n" +
+	"\x06scopes\x18\x02 \x03(\tR\x06scopes\x12!\n" +
+	"\fcallback_ids\x18\x03 \x03(\tR\vcallbackIds\x12!\n" +
+	"\flistener_ids\x18\x04 \x03(\tR\vlistenerIds\x12!\n" +
+	"\fexpires_unix\x18\x05 \x01(\x03R\vexpiresUnix\"Y\n" +
+	"\fTokenCreated\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\x12!\n" +
+	"\fexpires_unix\x18\x03 \x01(\x03R\vexpiresUnix\"\xf3\x01\n" +
+	"\rTokenMetadata\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x16\n" +
+	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12!\n" +
+	"\fcallback_ids\x18\x04 \x03(\tR\vcallbackIds\x12!\n" +
+	"\flistener_ids\x18\x05 \x03(\tR\vlistenerIds\x12!\n" +
+	"\fcreated_unix\x18\x06 \x01(\x03R\vcreatedUnix\x12!\n" +
+	"\fexpires_unix\x18\a \x01(\x03R\vexpiresUnix\x12\x18\n" +
+	"\arevoked\x18\b \x01(\bR\arevoked\"7\n" +
+	"\tTokenList\x12*\n" +
+	"\x06tokens\x18\x01 \x03(\v2\x12.rpc.TokenMetadataR\x06tokens\"\x80\x01\n" +
 	"\aMessage\x12'\n" +
 	"\x05level\x18\x01 \x01(\x0e2\x11.rpc.MessageLevelR\x05level\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1c\n" +
@@ -2280,7 +2931,7 @@ const file_pkg_rpc_rpc_proto_rawDesc = "" +
 	"\x04WARN\x10\x03\x12\t\n" +
 	"\x05DEBUG\x10\x04\x12\v\n" +
 	"\aSUCCESS\x10\x05\x12\t\n" +
-	"\x05PLAIN\x10\x062\xfe\x1e\n" +
+	"\x05PLAIN\x10\x062\xb3!\n" +
 	"\x06Merlin\x12\x1f\n" +
 	"\tReconnect\x12\a.rpc.ID\x1a\a.rpc.ID\"\x00\x12-\n" +
 	"\bRegister\x12\x16.google.protobuf.Empty\x1a\a.rpc.ID\"\x00\x12#\n" +
@@ -2361,7 +3012,12 @@ const file_pkg_rpc_rpc_proto_rawDesc = "" +
 	"GetAllJobs\x12\x16.google.protobuf.Empty\x1a\t.rpc.Jobs\"\x00\x127\n" +
 	"\x10GetAllActiveJobs\x12\x16.google.protobuf.Empty\x1a\t.rpc.Jobs\"\x00\x12$\n" +
 	"\fGetAgentJobs\x12\a.rpc.ID\x1a\t.rpc.Jobs\"\x00\x12*\n" +
-	"\x12GetAgentActiveJobs\x12\a.rpc.ID\x1a\t.rpc.Jobs\"\x00\x12.\n" +
+	"\x12GetAgentActiveJobs\x12\a.rpc.ID\x1a\t.rpc.Jobs\"\x00\x120\n" +
+	"\bListJobs\x12\x13.rpc.JobListRequest\x1a\r.rpc.JobsPage\"\x00\x12<\n" +
+	"\fGetJobResult\x12\x15.rpc.JobResultRequest\x1a\x13.rpc.JobResultChunk\"\x00\x12E\n" +
+	"\x15CreateAutomationToken\x12\x17.rpc.TokenCreateRequest\x1a\x11.rpc.TokenCreated\"\x00\x12@\n" +
+	"\x14ListAutomationTokens\x12\x16.google.protobuf.Empty\x1a\x0e.rpc.TokenList\"\x00\x12:\n" +
+	"\x15RevokeAutomationToken\x12\a.rpc.ID\x1a\x16.google.protobuf.Empty\"\x00\x12.\n" +
 	"\x0eCreateListener\x12\f.rpc.Options\x1a\f.rpc.Message\"\x00\x126\n" +
 	"\x0eGetListenerIDs\x12\x16.google.protobuf.Empty\x1a\n" +
 	".rpc.Slice\"\x00\x128\n" +
@@ -2390,45 +3046,53 @@ var (
 
 func file_pkg_rpc_rpc_proto_rawDescGZIP() []byte {
 	file_pkg_rpc_rpc_proto_rawDescOnce.Do(func() {
-		file_pkg_rpc_rpc_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc))) // #nosec G103 -- generated protobuf descriptor conversion
+		file_pkg_rpc_rpc_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc)))
 	})
 	return file_pkg_rpc_rpc_proto_rawDescData
 }
 
 var file_pkg_rpc_rpc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pkg_rpc_rpc_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_pkg_rpc_rpc_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_pkg_rpc_rpc_proto_goTypes = []any{
-	(MessageLevel)(0),       // 0: rpc.MessageLevel
-	(*ID)(nil),              // 1: rpc.ID
-	(*AgentInfo)(nil),       // 2: rpc.AgentInfo
-	(*Build)(nil),           // 3: rpc.Build
-	(*Comms)(nil),           // 4: rpc.Comms
-	(*Host)(nil),            // 5: rpc.Host
-	(*Process)(nil),         // 6: rpc.Process
-	(*AgentCMD)(nil),        // 7: rpc.AgentCMD
-	(*Job)(nil),             // 8: rpc.Job
-	(*Jobs)(nil),            // 9: rpc.Jobs
-	(*Message)(nil),         // 10: rpc.Message
-	(*Messages)(nil),        // 11: rpc.Messages
-	(*Options)(nil),         // 12: rpc.Options
-	(*TableRows)(nil),       // 13: rpc.TableRows
-	(*TableData)(nil),       // 14: rpc.TableData
-	(*Slice)(nil),           // 15: rpc.Slice
-	(*Group)(nil),           // 16: rpc.Group
-	(*GroupMember)(nil),     // 17: rpc.GroupMember
-	(*GroupMembers)(nil),    // 18: rpc.GroupMembers
-	(*String)(nil),          // 19: rpc.String
-	(*ModuleOption)(nil),    // 20: rpc.ModuleOption
-	(*Module)(nil),          // 21: rpc.Module
-	(*ModuleRun)(nil),       // 22: rpc.ModuleRun
-	(*Login)(nil),           // 23: rpc.Login
-	(*TransferSupport)(nil), // 24: rpc.TransferSupport
-	(*TransferRequest)(nil), // 25: rpc.TransferRequest
-	(*TransferContent)(nil), // 26: rpc.TransferContent
-	(*TransferStatus)(nil),  // 27: rpc.TransferStatus
-	(*TransferList)(nil),    // 28: rpc.TransferList
-	nil,                     // 29: rpc.Options.OptionsEntry
-	(*emptypb.Empty)(nil),   // 30: google.protobuf.Empty
+	(MessageLevel)(0),          // 0: rpc.MessageLevel
+	(*ID)(nil),                 // 1: rpc.ID
+	(*AgentInfo)(nil),          // 2: rpc.AgentInfo
+	(*Build)(nil),              // 3: rpc.Build
+	(*Comms)(nil),              // 4: rpc.Comms
+	(*Host)(nil),               // 5: rpc.Host
+	(*Process)(nil),            // 6: rpc.Process
+	(*AgentCMD)(nil),           // 7: rpc.AgentCMD
+	(*Job)(nil),                // 8: rpc.Job
+	(*Jobs)(nil),               // 9: rpc.Jobs
+	(*JobListRequest)(nil),     // 10: rpc.JobListRequest
+	(*JobsPage)(nil),           // 11: rpc.JobsPage
+	(*JobResultRequest)(nil),   // 12: rpc.JobResultRequest
+	(*JobResultChunk)(nil),     // 13: rpc.JobResultChunk
+	(*TokenCreateRequest)(nil), // 14: rpc.TokenCreateRequest
+	(*TokenCreated)(nil),       // 15: rpc.TokenCreated
+	(*TokenMetadata)(nil),      // 16: rpc.TokenMetadata
+	(*TokenList)(nil),          // 17: rpc.TokenList
+	(*Message)(nil),            // 18: rpc.Message
+	(*Messages)(nil),           // 19: rpc.Messages
+	(*Options)(nil),            // 20: rpc.Options
+	(*TableRows)(nil),          // 21: rpc.TableRows
+	(*TableData)(nil),          // 22: rpc.TableData
+	(*Slice)(nil),              // 23: rpc.Slice
+	(*Group)(nil),              // 24: rpc.Group
+	(*GroupMember)(nil),        // 25: rpc.GroupMember
+	(*GroupMembers)(nil),       // 26: rpc.GroupMembers
+	(*String)(nil),             // 27: rpc.String
+	(*ModuleOption)(nil),       // 28: rpc.ModuleOption
+	(*Module)(nil),             // 29: rpc.Module
+	(*ModuleRun)(nil),          // 30: rpc.ModuleRun
+	(*Login)(nil),              // 31: rpc.Login
+	(*TransferSupport)(nil),    // 32: rpc.TransferSupport
+	(*TransferRequest)(nil),    // 33: rpc.TransferRequest
+	(*TransferContent)(nil),    // 34: rpc.TransferContent
+	(*TransferStatus)(nil),     // 35: rpc.TransferStatus
+	(*TransferList)(nil),       // 36: rpc.TransferList
+	nil,                        // 37: rpc.Options.OptionsEntry
+	(*emptypb.Empty)(nil),      // 38: google.protobuf.Empty
 }
 var file_pkg_rpc_rpc_proto_depIdxs = []int32{
 	3,   // 0: rpc.AgentInfo.Build:type_name -> rpc.Build
@@ -2436,197 +3100,209 @@ var file_pkg_rpc_rpc_proto_depIdxs = []int32{
 	6,   // 2: rpc.AgentInfo.Process:type_name -> rpc.Process
 	4,   // 3: rpc.AgentInfo.Comms:type_name -> rpc.Comms
 	8,   // 4: rpc.Jobs.jobs:type_name -> rpc.Job
-	0,   // 5: rpc.Message.level:type_name -> rpc.MessageLevel
-	10,  // 6: rpc.Messages.messages:type_name -> rpc.Message
-	29,  // 7: rpc.Options.options:type_name -> rpc.Options.OptionsEntry
-	13,  // 8: rpc.TableData.rows:type_name -> rpc.TableRows
-	17,  // 9: rpc.GroupMembers.members:type_name -> rpc.GroupMember
-	20,  // 10: rpc.Module.Options:type_name -> rpc.ModuleOption
-	20,  // 11: rpc.ModuleRun.Options:type_name -> rpc.ModuleOption
-	27,  // 12: rpc.TransferList.transfers:type_name -> rpc.TransferStatus
-	1,   // 13: rpc.Merlin.Reconnect:input_type -> rpc.ID
-	30,  // 14: rpc.Merlin.Register:input_type -> google.protobuf.Empty
-	1,   // 15: rpc.Merlin.Listen:input_type -> rpc.ID
-	30,  // 16: rpc.Merlin.TransferCapabilities:input_type -> google.protobuf.Empty
-	25,  // 17: rpc.Merlin.BeginUpload:input_type -> rpc.TransferRequest
-	26,  // 18: rpc.Merlin.UploadContent:input_type -> rpc.TransferContent
-	25,  // 19: rpc.Merlin.StartDownload:input_type -> rpc.TransferRequest
-	1,   // 20: rpc.Merlin.GetTransfer:input_type -> rpc.ID
-	1,   // 21: rpc.Merlin.ListTransfers:input_type -> rpc.ID
-	1,   // 22: rpc.Merlin.CancelTransfer:input_type -> rpc.ID
-	7,   // 23: rpc.Merlin.Any:input_type -> rpc.AgentCMD
-	7,   // 24: rpc.Merlin.CD:input_type -> rpc.AgentCMD
-	1,   // 25: rpc.Merlin.CheckIn:input_type -> rpc.ID
-	1,   // 26: rpc.Merlin.ClearJobs:input_type -> rpc.ID
-	30,  // 27: rpc.Merlin.ClearJobsCreated:input_type -> google.protobuf.Empty
-	7,   // 28: rpc.Merlin.CMD:input_type -> rpc.AgentCMD
-	7,   // 29: rpc.Merlin.Connect:input_type -> rpc.AgentCMD
-	7,   // 30: rpc.Merlin.Download:input_type -> rpc.AgentCMD
-	7,   // 31: rpc.Merlin.ENV:input_type -> rpc.AgentCMD
-	7,   // 32: rpc.Merlin.ExecuteAssembly:input_type -> rpc.AgentCMD
-	7,   // 33: rpc.Merlin.ExecutePE:input_type -> rpc.AgentCMD
-	7,   // 34: rpc.Merlin.ExecuteShellcode:input_type -> rpc.AgentCMD
-	1,   // 35: rpc.Merlin.Exit:input_type -> rpc.ID
-	1,   // 36: rpc.Merlin.IFConfig:input_type -> rpc.ID
-	7,   // 37: rpc.Merlin.InvokeAssembly:input_type -> rpc.AgentCMD
-	7,   // 38: rpc.Merlin.JA3:input_type -> rpc.AgentCMD
-	7,   // 39: rpc.Merlin.KillDate:input_type -> rpc.AgentCMD
-	7,   // 40: rpc.Merlin.KillProcess:input_type -> rpc.AgentCMD
-	7,   // 41: rpc.Merlin.LinkAgent:input_type -> rpc.AgentCMD
-	1,   // 42: rpc.Merlin.ListAssemblies:input_type -> rpc.ID
-	7,   // 43: rpc.Merlin.Listener:input_type -> rpc.AgentCMD
-	7,   // 44: rpc.Merlin.LoadAssembly:input_type -> rpc.AgentCMD
-	7,   // 45: rpc.Merlin.LoadCLR:input_type -> rpc.AgentCMD
-	7,   // 46: rpc.Merlin.LS:input_type -> rpc.AgentCMD
-	7,   // 47: rpc.Merlin.MaxRetry:input_type -> rpc.AgentCMD
-	7,   // 48: rpc.Merlin.Memory:input_type -> rpc.AgentCMD
-	7,   // 49: rpc.Merlin.MEMFD:input_type -> rpc.AgentCMD
-	7,   // 50: rpc.Merlin.Netstat:input_type -> rpc.AgentCMD
-	7,   // 51: rpc.Merlin.Note:input_type -> rpc.AgentCMD
-	7,   // 52: rpc.Merlin.Nslookup:input_type -> rpc.AgentCMD
-	7,   // 53: rpc.Merlin.Padding:input_type -> rpc.AgentCMD
-	7,   // 54: rpc.Merlin.Parrot:input_type -> rpc.AgentCMD
-	1,   // 55: rpc.Merlin.Pipes:input_type -> rpc.ID
-	1,   // 56: rpc.Merlin.PS:input_type -> rpc.ID
-	1,   // 57: rpc.Merlin.PWD:input_type -> rpc.ID
-	7,   // 58: rpc.Merlin.RM:input_type -> rpc.AgentCMD
-	7,   // 59: rpc.Merlin.RunAs:input_type -> rpc.AgentCMD
-	7,   // 60: rpc.Merlin.SecureDelete:input_type -> rpc.AgentCMD
-	7,   // 61: rpc.Merlin.SharpGen:input_type -> rpc.AgentCMD
-	7,   // 62: rpc.Merlin.Skew:input_type -> rpc.AgentCMD
-	7,   // 63: rpc.Merlin.Sleep:input_type -> rpc.AgentCMD
-	7,   // 64: rpc.Merlin.Socks:input_type -> rpc.AgentCMD
-	7,   // 65: rpc.Merlin.SSH:input_type -> rpc.AgentCMD
-	7,   // 66: rpc.Merlin.Token:input_type -> rpc.AgentCMD
-	7,   // 67: rpc.Merlin.Touch:input_type -> rpc.AgentCMD
-	7,   // 68: rpc.Merlin.UnlinkAgent:input_type -> rpc.AgentCMD
-	7,   // 69: rpc.Merlin.Upload:input_type -> rpc.AgentCMD
-	1,   // 70: rpc.Merlin.Uptime:input_type -> rpc.ID
-	30,  // 71: rpc.Merlin.Groups:input_type -> google.protobuf.Empty
-	16,  // 72: rpc.Merlin.GroupAdd:input_type -> rpc.Group
-	1,   // 73: rpc.Merlin.GroupList:input_type -> rpc.ID
-	30,  // 74: rpc.Merlin.GroupListAll:input_type -> google.protobuf.Empty
-	16,  // 75: rpc.Merlin.GroupRemove:input_type -> rpc.Group
-	1,   // 76: rpc.Merlin.GetAgent:input_type -> rpc.ID
-	30,  // 77: rpc.Merlin.GetAgents:input_type -> google.protobuf.Empty
-	1,   // 78: rpc.Merlin.GetAgentLinks:input_type -> rpc.ID
-	1,   // 79: rpc.Merlin.GetAgentStatus:input_type -> rpc.ID
-	30,  // 80: rpc.Merlin.GetAgentRows:input_type -> google.protobuf.Empty
-	1,   // 81: rpc.Merlin.Remove:input_type -> rpc.ID
-	30,  // 82: rpc.Merlin.GetAllJobs:input_type -> google.protobuf.Empty
-	30,  // 83: rpc.Merlin.GetAllActiveJobs:input_type -> google.protobuf.Empty
-	1,   // 84: rpc.Merlin.GetAgentJobs:input_type -> rpc.ID
-	1,   // 85: rpc.Merlin.GetAgentActiveJobs:input_type -> rpc.ID
-	12,  // 86: rpc.Merlin.CreateListener:input_type -> rpc.Options
-	30,  // 87: rpc.Merlin.GetListenerIDs:input_type -> google.protobuf.Empty
-	30,  // 88: rpc.Merlin.GetListeners:input_type -> google.protobuf.Empty
-	1,   // 89: rpc.Merlin.GetListenerOptions:input_type -> rpc.ID
-	19,  // 90: rpc.Merlin.GetListenerDefaultOptions:input_type -> rpc.String
-	30,  // 91: rpc.Merlin.GetListenerTypes:input_type -> google.protobuf.Empty
-	1,   // 92: rpc.Merlin.GetListenerStatus:input_type -> rpc.ID
-	1,   // 93: rpc.Merlin.RemoveListener:input_type -> rpc.ID
-	1,   // 94: rpc.Merlin.RestartListener:input_type -> rpc.ID
-	7,   // 95: rpc.Merlin.SetListenerOption:input_type -> rpc.AgentCMD
-	1,   // 96: rpc.Merlin.StartListener:input_type -> rpc.ID
-	1,   // 97: rpc.Merlin.StopListener:input_type -> rpc.ID
-	30,  // 98: rpc.Merlin.Servers:input_type -> google.protobuf.Empty
-	19,  // 99: rpc.Merlin.GetModule:input_type -> rpc.String
-	30,  // 100: rpc.Merlin.GetModuleList:input_type -> google.protobuf.Empty
-	22,  // 101: rpc.Merlin.RunModule:input_type -> rpc.ModuleRun
-	1,   // 102: rpc.Merlin.Reconnect:output_type -> rpc.ID
-	1,   // 103: rpc.Merlin.Register:output_type -> rpc.ID
-	10,  // 104: rpc.Merlin.Listen:output_type -> rpc.Message
-	24,  // 105: rpc.Merlin.TransferCapabilities:output_type -> rpc.TransferSupport
-	27,  // 106: rpc.Merlin.BeginUpload:output_type -> rpc.TransferStatus
-	27,  // 107: rpc.Merlin.UploadContent:output_type -> rpc.TransferStatus
-	27,  // 108: rpc.Merlin.StartDownload:output_type -> rpc.TransferStatus
-	27,  // 109: rpc.Merlin.GetTransfer:output_type -> rpc.TransferStatus
-	28,  // 110: rpc.Merlin.ListTransfers:output_type -> rpc.TransferList
-	27,  // 111: rpc.Merlin.CancelTransfer:output_type -> rpc.TransferStatus
-	10,  // 112: rpc.Merlin.Any:output_type -> rpc.Message
-	10,  // 113: rpc.Merlin.CD:output_type -> rpc.Message
-	10,  // 114: rpc.Merlin.CheckIn:output_type -> rpc.Message
-	10,  // 115: rpc.Merlin.ClearJobs:output_type -> rpc.Message
-	10,  // 116: rpc.Merlin.ClearJobsCreated:output_type -> rpc.Message
-	10,  // 117: rpc.Merlin.CMD:output_type -> rpc.Message
-	10,  // 118: rpc.Merlin.Connect:output_type -> rpc.Message
-	10,  // 119: rpc.Merlin.Download:output_type -> rpc.Message
-	10,  // 120: rpc.Merlin.ENV:output_type -> rpc.Message
-	10,  // 121: rpc.Merlin.ExecuteAssembly:output_type -> rpc.Message
-	10,  // 122: rpc.Merlin.ExecutePE:output_type -> rpc.Message
-	10,  // 123: rpc.Merlin.ExecuteShellcode:output_type -> rpc.Message
-	10,  // 124: rpc.Merlin.Exit:output_type -> rpc.Message
-	10,  // 125: rpc.Merlin.IFConfig:output_type -> rpc.Message
-	10,  // 126: rpc.Merlin.InvokeAssembly:output_type -> rpc.Message
-	10,  // 127: rpc.Merlin.JA3:output_type -> rpc.Message
-	10,  // 128: rpc.Merlin.KillDate:output_type -> rpc.Message
-	10,  // 129: rpc.Merlin.KillProcess:output_type -> rpc.Message
-	10,  // 130: rpc.Merlin.LinkAgent:output_type -> rpc.Message
-	10,  // 131: rpc.Merlin.ListAssemblies:output_type -> rpc.Message
-	10,  // 132: rpc.Merlin.Listener:output_type -> rpc.Message
-	10,  // 133: rpc.Merlin.LoadAssembly:output_type -> rpc.Message
-	10,  // 134: rpc.Merlin.LoadCLR:output_type -> rpc.Message
-	10,  // 135: rpc.Merlin.LS:output_type -> rpc.Message
-	10,  // 136: rpc.Merlin.MaxRetry:output_type -> rpc.Message
-	10,  // 137: rpc.Merlin.Memory:output_type -> rpc.Message
-	10,  // 138: rpc.Merlin.MEMFD:output_type -> rpc.Message
-	10,  // 139: rpc.Merlin.Netstat:output_type -> rpc.Message
-	10,  // 140: rpc.Merlin.Note:output_type -> rpc.Message
-	10,  // 141: rpc.Merlin.Nslookup:output_type -> rpc.Message
-	10,  // 142: rpc.Merlin.Padding:output_type -> rpc.Message
-	10,  // 143: rpc.Merlin.Parrot:output_type -> rpc.Message
-	10,  // 144: rpc.Merlin.Pipes:output_type -> rpc.Message
-	10,  // 145: rpc.Merlin.PS:output_type -> rpc.Message
-	10,  // 146: rpc.Merlin.PWD:output_type -> rpc.Message
-	10,  // 147: rpc.Merlin.RM:output_type -> rpc.Message
-	10,  // 148: rpc.Merlin.RunAs:output_type -> rpc.Message
-	10,  // 149: rpc.Merlin.SecureDelete:output_type -> rpc.Message
-	10,  // 150: rpc.Merlin.SharpGen:output_type -> rpc.Message
-	10,  // 151: rpc.Merlin.Skew:output_type -> rpc.Message
-	10,  // 152: rpc.Merlin.Sleep:output_type -> rpc.Message
-	10,  // 153: rpc.Merlin.Socks:output_type -> rpc.Message
-	10,  // 154: rpc.Merlin.SSH:output_type -> rpc.Message
-	10,  // 155: rpc.Merlin.Token:output_type -> rpc.Message
-	10,  // 156: rpc.Merlin.Touch:output_type -> rpc.Message
-	10,  // 157: rpc.Merlin.UnlinkAgent:output_type -> rpc.Message
-	10,  // 158: rpc.Merlin.Upload:output_type -> rpc.Message
-	10,  // 159: rpc.Merlin.Uptime:output_type -> rpc.Message
-	15,  // 160: rpc.Merlin.Groups:output_type -> rpc.Slice
-	10,  // 161: rpc.Merlin.GroupAdd:output_type -> rpc.Message
-	15,  // 162: rpc.Merlin.GroupList:output_type -> rpc.Slice
-	18,  // 163: rpc.Merlin.GroupListAll:output_type -> rpc.GroupMembers
-	10,  // 164: rpc.Merlin.GroupRemove:output_type -> rpc.Message
-	2,   // 165: rpc.Merlin.GetAgent:output_type -> rpc.AgentInfo
-	15,  // 166: rpc.Merlin.GetAgents:output_type -> rpc.Slice
-	15,  // 167: rpc.Merlin.GetAgentLinks:output_type -> rpc.Slice
-	10,  // 168: rpc.Merlin.GetAgentStatus:output_type -> rpc.Message
-	14,  // 169: rpc.Merlin.GetAgentRows:output_type -> rpc.TableData
-	10,  // 170: rpc.Merlin.Remove:output_type -> rpc.Message
-	9,   // 171: rpc.Merlin.GetAllJobs:output_type -> rpc.Jobs
-	9,   // 172: rpc.Merlin.GetAllActiveJobs:output_type -> rpc.Jobs
-	9,   // 173: rpc.Merlin.GetAgentJobs:output_type -> rpc.Jobs
-	9,   // 174: rpc.Merlin.GetAgentActiveJobs:output_type -> rpc.Jobs
-	10,  // 175: rpc.Merlin.CreateListener:output_type -> rpc.Message
-	15,  // 176: rpc.Merlin.GetListenerIDs:output_type -> rpc.Slice
-	14,  // 177: rpc.Merlin.GetListeners:output_type -> rpc.TableData
-	12,  // 178: rpc.Merlin.GetListenerOptions:output_type -> rpc.Options
-	12,  // 179: rpc.Merlin.GetListenerDefaultOptions:output_type -> rpc.Options
-	15,  // 180: rpc.Merlin.GetListenerTypes:output_type -> rpc.Slice
-	10,  // 181: rpc.Merlin.GetListenerStatus:output_type -> rpc.Message
-	10,  // 182: rpc.Merlin.RemoveListener:output_type -> rpc.Message
-	10,  // 183: rpc.Merlin.RestartListener:output_type -> rpc.Message
-	10,  // 184: rpc.Merlin.SetListenerOption:output_type -> rpc.Message
-	10,  // 185: rpc.Merlin.StartListener:output_type -> rpc.Message
-	10,  // 186: rpc.Merlin.StopListener:output_type -> rpc.Message
-	15,  // 187: rpc.Merlin.Servers:output_type -> rpc.Slice
-	21,  // 188: rpc.Merlin.GetModule:output_type -> rpc.Module
-	15,  // 189: rpc.Merlin.GetModuleList:output_type -> rpc.Slice
-	11,  // 190: rpc.Merlin.RunModule:output_type -> rpc.Messages
-	102, // [102:191] is the sub-list for method output_type
-	13,  // [13:102] is the sub-list for method input_type
-	13,  // [13:13] is the sub-list for extension type_name
-	13,  // [13:13] is the sub-list for extension extendee
-	0,   // [0:13] is the sub-list for field type_name
+	8,   // 5: rpc.JobsPage.jobs:type_name -> rpc.Job
+	16,  // 6: rpc.TokenList.tokens:type_name -> rpc.TokenMetadata
+	0,   // 7: rpc.Message.level:type_name -> rpc.MessageLevel
+	18,  // 8: rpc.Messages.messages:type_name -> rpc.Message
+	37,  // 9: rpc.Options.options:type_name -> rpc.Options.OptionsEntry
+	21,  // 10: rpc.TableData.rows:type_name -> rpc.TableRows
+	25,  // 11: rpc.GroupMembers.members:type_name -> rpc.GroupMember
+	28,  // 12: rpc.Module.Options:type_name -> rpc.ModuleOption
+	28,  // 13: rpc.ModuleRun.Options:type_name -> rpc.ModuleOption
+	35,  // 14: rpc.TransferList.transfers:type_name -> rpc.TransferStatus
+	1,   // 15: rpc.Merlin.Reconnect:input_type -> rpc.ID
+	38,  // 16: rpc.Merlin.Register:input_type -> google.protobuf.Empty
+	1,   // 17: rpc.Merlin.Listen:input_type -> rpc.ID
+	38,  // 18: rpc.Merlin.TransferCapabilities:input_type -> google.protobuf.Empty
+	33,  // 19: rpc.Merlin.BeginUpload:input_type -> rpc.TransferRequest
+	34,  // 20: rpc.Merlin.UploadContent:input_type -> rpc.TransferContent
+	33,  // 21: rpc.Merlin.StartDownload:input_type -> rpc.TransferRequest
+	1,   // 22: rpc.Merlin.GetTransfer:input_type -> rpc.ID
+	1,   // 23: rpc.Merlin.ListTransfers:input_type -> rpc.ID
+	1,   // 24: rpc.Merlin.CancelTransfer:input_type -> rpc.ID
+	7,   // 25: rpc.Merlin.Any:input_type -> rpc.AgentCMD
+	7,   // 26: rpc.Merlin.CD:input_type -> rpc.AgentCMD
+	1,   // 27: rpc.Merlin.CheckIn:input_type -> rpc.ID
+	1,   // 28: rpc.Merlin.ClearJobs:input_type -> rpc.ID
+	38,  // 29: rpc.Merlin.ClearJobsCreated:input_type -> google.protobuf.Empty
+	7,   // 30: rpc.Merlin.CMD:input_type -> rpc.AgentCMD
+	7,   // 31: rpc.Merlin.Connect:input_type -> rpc.AgentCMD
+	7,   // 32: rpc.Merlin.Download:input_type -> rpc.AgentCMD
+	7,   // 33: rpc.Merlin.ENV:input_type -> rpc.AgentCMD
+	7,   // 34: rpc.Merlin.ExecuteAssembly:input_type -> rpc.AgentCMD
+	7,   // 35: rpc.Merlin.ExecutePE:input_type -> rpc.AgentCMD
+	7,   // 36: rpc.Merlin.ExecuteShellcode:input_type -> rpc.AgentCMD
+	1,   // 37: rpc.Merlin.Exit:input_type -> rpc.ID
+	1,   // 38: rpc.Merlin.IFConfig:input_type -> rpc.ID
+	7,   // 39: rpc.Merlin.InvokeAssembly:input_type -> rpc.AgentCMD
+	7,   // 40: rpc.Merlin.JA3:input_type -> rpc.AgentCMD
+	7,   // 41: rpc.Merlin.KillDate:input_type -> rpc.AgentCMD
+	7,   // 42: rpc.Merlin.KillProcess:input_type -> rpc.AgentCMD
+	7,   // 43: rpc.Merlin.LinkAgent:input_type -> rpc.AgentCMD
+	1,   // 44: rpc.Merlin.ListAssemblies:input_type -> rpc.ID
+	7,   // 45: rpc.Merlin.Listener:input_type -> rpc.AgentCMD
+	7,   // 46: rpc.Merlin.LoadAssembly:input_type -> rpc.AgentCMD
+	7,   // 47: rpc.Merlin.LoadCLR:input_type -> rpc.AgentCMD
+	7,   // 48: rpc.Merlin.LS:input_type -> rpc.AgentCMD
+	7,   // 49: rpc.Merlin.MaxRetry:input_type -> rpc.AgentCMD
+	7,   // 50: rpc.Merlin.Memory:input_type -> rpc.AgentCMD
+	7,   // 51: rpc.Merlin.MEMFD:input_type -> rpc.AgentCMD
+	7,   // 52: rpc.Merlin.Netstat:input_type -> rpc.AgentCMD
+	7,   // 53: rpc.Merlin.Note:input_type -> rpc.AgentCMD
+	7,   // 54: rpc.Merlin.Nslookup:input_type -> rpc.AgentCMD
+	7,   // 55: rpc.Merlin.Padding:input_type -> rpc.AgentCMD
+	7,   // 56: rpc.Merlin.Parrot:input_type -> rpc.AgentCMD
+	1,   // 57: rpc.Merlin.Pipes:input_type -> rpc.ID
+	1,   // 58: rpc.Merlin.PS:input_type -> rpc.ID
+	1,   // 59: rpc.Merlin.PWD:input_type -> rpc.ID
+	7,   // 60: rpc.Merlin.RM:input_type -> rpc.AgentCMD
+	7,   // 61: rpc.Merlin.RunAs:input_type -> rpc.AgentCMD
+	7,   // 62: rpc.Merlin.SecureDelete:input_type -> rpc.AgentCMD
+	7,   // 63: rpc.Merlin.SharpGen:input_type -> rpc.AgentCMD
+	7,   // 64: rpc.Merlin.Skew:input_type -> rpc.AgentCMD
+	7,   // 65: rpc.Merlin.Sleep:input_type -> rpc.AgentCMD
+	7,   // 66: rpc.Merlin.Socks:input_type -> rpc.AgentCMD
+	7,   // 67: rpc.Merlin.SSH:input_type -> rpc.AgentCMD
+	7,   // 68: rpc.Merlin.Token:input_type -> rpc.AgentCMD
+	7,   // 69: rpc.Merlin.Touch:input_type -> rpc.AgentCMD
+	7,   // 70: rpc.Merlin.UnlinkAgent:input_type -> rpc.AgentCMD
+	7,   // 71: rpc.Merlin.Upload:input_type -> rpc.AgentCMD
+	1,   // 72: rpc.Merlin.Uptime:input_type -> rpc.ID
+	38,  // 73: rpc.Merlin.Groups:input_type -> google.protobuf.Empty
+	24,  // 74: rpc.Merlin.GroupAdd:input_type -> rpc.Group
+	1,   // 75: rpc.Merlin.GroupList:input_type -> rpc.ID
+	38,  // 76: rpc.Merlin.GroupListAll:input_type -> google.protobuf.Empty
+	24,  // 77: rpc.Merlin.GroupRemove:input_type -> rpc.Group
+	1,   // 78: rpc.Merlin.GetAgent:input_type -> rpc.ID
+	38,  // 79: rpc.Merlin.GetAgents:input_type -> google.protobuf.Empty
+	1,   // 80: rpc.Merlin.GetAgentLinks:input_type -> rpc.ID
+	1,   // 81: rpc.Merlin.GetAgentStatus:input_type -> rpc.ID
+	38,  // 82: rpc.Merlin.GetAgentRows:input_type -> google.protobuf.Empty
+	1,   // 83: rpc.Merlin.Remove:input_type -> rpc.ID
+	38,  // 84: rpc.Merlin.GetAllJobs:input_type -> google.protobuf.Empty
+	38,  // 85: rpc.Merlin.GetAllActiveJobs:input_type -> google.protobuf.Empty
+	1,   // 86: rpc.Merlin.GetAgentJobs:input_type -> rpc.ID
+	1,   // 87: rpc.Merlin.GetAgentActiveJobs:input_type -> rpc.ID
+	10,  // 88: rpc.Merlin.ListJobs:input_type -> rpc.JobListRequest
+	12,  // 89: rpc.Merlin.GetJobResult:input_type -> rpc.JobResultRequest
+	14,  // 90: rpc.Merlin.CreateAutomationToken:input_type -> rpc.TokenCreateRequest
+	38,  // 91: rpc.Merlin.ListAutomationTokens:input_type -> google.protobuf.Empty
+	1,   // 92: rpc.Merlin.RevokeAutomationToken:input_type -> rpc.ID
+	20,  // 93: rpc.Merlin.CreateListener:input_type -> rpc.Options
+	38,  // 94: rpc.Merlin.GetListenerIDs:input_type -> google.protobuf.Empty
+	38,  // 95: rpc.Merlin.GetListeners:input_type -> google.protobuf.Empty
+	1,   // 96: rpc.Merlin.GetListenerOptions:input_type -> rpc.ID
+	27,  // 97: rpc.Merlin.GetListenerDefaultOptions:input_type -> rpc.String
+	38,  // 98: rpc.Merlin.GetListenerTypes:input_type -> google.protobuf.Empty
+	1,   // 99: rpc.Merlin.GetListenerStatus:input_type -> rpc.ID
+	1,   // 100: rpc.Merlin.RemoveListener:input_type -> rpc.ID
+	1,   // 101: rpc.Merlin.RestartListener:input_type -> rpc.ID
+	7,   // 102: rpc.Merlin.SetListenerOption:input_type -> rpc.AgentCMD
+	1,   // 103: rpc.Merlin.StartListener:input_type -> rpc.ID
+	1,   // 104: rpc.Merlin.StopListener:input_type -> rpc.ID
+	38,  // 105: rpc.Merlin.Servers:input_type -> google.protobuf.Empty
+	27,  // 106: rpc.Merlin.GetModule:input_type -> rpc.String
+	38,  // 107: rpc.Merlin.GetModuleList:input_type -> google.protobuf.Empty
+	30,  // 108: rpc.Merlin.RunModule:input_type -> rpc.ModuleRun
+	1,   // 109: rpc.Merlin.Reconnect:output_type -> rpc.ID
+	1,   // 110: rpc.Merlin.Register:output_type -> rpc.ID
+	18,  // 111: rpc.Merlin.Listen:output_type -> rpc.Message
+	32,  // 112: rpc.Merlin.TransferCapabilities:output_type -> rpc.TransferSupport
+	35,  // 113: rpc.Merlin.BeginUpload:output_type -> rpc.TransferStatus
+	35,  // 114: rpc.Merlin.UploadContent:output_type -> rpc.TransferStatus
+	35,  // 115: rpc.Merlin.StartDownload:output_type -> rpc.TransferStatus
+	35,  // 116: rpc.Merlin.GetTransfer:output_type -> rpc.TransferStatus
+	36,  // 117: rpc.Merlin.ListTransfers:output_type -> rpc.TransferList
+	35,  // 118: rpc.Merlin.CancelTransfer:output_type -> rpc.TransferStatus
+	18,  // 119: rpc.Merlin.Any:output_type -> rpc.Message
+	18,  // 120: rpc.Merlin.CD:output_type -> rpc.Message
+	18,  // 121: rpc.Merlin.CheckIn:output_type -> rpc.Message
+	18,  // 122: rpc.Merlin.ClearJobs:output_type -> rpc.Message
+	18,  // 123: rpc.Merlin.ClearJobsCreated:output_type -> rpc.Message
+	18,  // 124: rpc.Merlin.CMD:output_type -> rpc.Message
+	18,  // 125: rpc.Merlin.Connect:output_type -> rpc.Message
+	18,  // 126: rpc.Merlin.Download:output_type -> rpc.Message
+	18,  // 127: rpc.Merlin.ENV:output_type -> rpc.Message
+	18,  // 128: rpc.Merlin.ExecuteAssembly:output_type -> rpc.Message
+	18,  // 129: rpc.Merlin.ExecutePE:output_type -> rpc.Message
+	18,  // 130: rpc.Merlin.ExecuteShellcode:output_type -> rpc.Message
+	18,  // 131: rpc.Merlin.Exit:output_type -> rpc.Message
+	18,  // 132: rpc.Merlin.IFConfig:output_type -> rpc.Message
+	18,  // 133: rpc.Merlin.InvokeAssembly:output_type -> rpc.Message
+	18,  // 134: rpc.Merlin.JA3:output_type -> rpc.Message
+	18,  // 135: rpc.Merlin.KillDate:output_type -> rpc.Message
+	18,  // 136: rpc.Merlin.KillProcess:output_type -> rpc.Message
+	18,  // 137: rpc.Merlin.LinkAgent:output_type -> rpc.Message
+	18,  // 138: rpc.Merlin.ListAssemblies:output_type -> rpc.Message
+	18,  // 139: rpc.Merlin.Listener:output_type -> rpc.Message
+	18,  // 140: rpc.Merlin.LoadAssembly:output_type -> rpc.Message
+	18,  // 141: rpc.Merlin.LoadCLR:output_type -> rpc.Message
+	18,  // 142: rpc.Merlin.LS:output_type -> rpc.Message
+	18,  // 143: rpc.Merlin.MaxRetry:output_type -> rpc.Message
+	18,  // 144: rpc.Merlin.Memory:output_type -> rpc.Message
+	18,  // 145: rpc.Merlin.MEMFD:output_type -> rpc.Message
+	18,  // 146: rpc.Merlin.Netstat:output_type -> rpc.Message
+	18,  // 147: rpc.Merlin.Note:output_type -> rpc.Message
+	18,  // 148: rpc.Merlin.Nslookup:output_type -> rpc.Message
+	18,  // 149: rpc.Merlin.Padding:output_type -> rpc.Message
+	18,  // 150: rpc.Merlin.Parrot:output_type -> rpc.Message
+	18,  // 151: rpc.Merlin.Pipes:output_type -> rpc.Message
+	18,  // 152: rpc.Merlin.PS:output_type -> rpc.Message
+	18,  // 153: rpc.Merlin.PWD:output_type -> rpc.Message
+	18,  // 154: rpc.Merlin.RM:output_type -> rpc.Message
+	18,  // 155: rpc.Merlin.RunAs:output_type -> rpc.Message
+	18,  // 156: rpc.Merlin.SecureDelete:output_type -> rpc.Message
+	18,  // 157: rpc.Merlin.SharpGen:output_type -> rpc.Message
+	18,  // 158: rpc.Merlin.Skew:output_type -> rpc.Message
+	18,  // 159: rpc.Merlin.Sleep:output_type -> rpc.Message
+	18,  // 160: rpc.Merlin.Socks:output_type -> rpc.Message
+	18,  // 161: rpc.Merlin.SSH:output_type -> rpc.Message
+	18,  // 162: rpc.Merlin.Token:output_type -> rpc.Message
+	18,  // 163: rpc.Merlin.Touch:output_type -> rpc.Message
+	18,  // 164: rpc.Merlin.UnlinkAgent:output_type -> rpc.Message
+	18,  // 165: rpc.Merlin.Upload:output_type -> rpc.Message
+	18,  // 166: rpc.Merlin.Uptime:output_type -> rpc.Message
+	23,  // 167: rpc.Merlin.Groups:output_type -> rpc.Slice
+	18,  // 168: rpc.Merlin.GroupAdd:output_type -> rpc.Message
+	23,  // 169: rpc.Merlin.GroupList:output_type -> rpc.Slice
+	26,  // 170: rpc.Merlin.GroupListAll:output_type -> rpc.GroupMembers
+	18,  // 171: rpc.Merlin.GroupRemove:output_type -> rpc.Message
+	2,   // 172: rpc.Merlin.GetAgent:output_type -> rpc.AgentInfo
+	23,  // 173: rpc.Merlin.GetAgents:output_type -> rpc.Slice
+	23,  // 174: rpc.Merlin.GetAgentLinks:output_type -> rpc.Slice
+	18,  // 175: rpc.Merlin.GetAgentStatus:output_type -> rpc.Message
+	22,  // 176: rpc.Merlin.GetAgentRows:output_type -> rpc.TableData
+	18,  // 177: rpc.Merlin.Remove:output_type -> rpc.Message
+	9,   // 178: rpc.Merlin.GetAllJobs:output_type -> rpc.Jobs
+	9,   // 179: rpc.Merlin.GetAllActiveJobs:output_type -> rpc.Jobs
+	9,   // 180: rpc.Merlin.GetAgentJobs:output_type -> rpc.Jobs
+	9,   // 181: rpc.Merlin.GetAgentActiveJobs:output_type -> rpc.Jobs
+	11,  // 182: rpc.Merlin.ListJobs:output_type -> rpc.JobsPage
+	13,  // 183: rpc.Merlin.GetJobResult:output_type -> rpc.JobResultChunk
+	15,  // 184: rpc.Merlin.CreateAutomationToken:output_type -> rpc.TokenCreated
+	17,  // 185: rpc.Merlin.ListAutomationTokens:output_type -> rpc.TokenList
+	38,  // 186: rpc.Merlin.RevokeAutomationToken:output_type -> google.protobuf.Empty
+	18,  // 187: rpc.Merlin.CreateListener:output_type -> rpc.Message
+	23,  // 188: rpc.Merlin.GetListenerIDs:output_type -> rpc.Slice
+	22,  // 189: rpc.Merlin.GetListeners:output_type -> rpc.TableData
+	20,  // 190: rpc.Merlin.GetListenerOptions:output_type -> rpc.Options
+	20,  // 191: rpc.Merlin.GetListenerDefaultOptions:output_type -> rpc.Options
+	23,  // 192: rpc.Merlin.GetListenerTypes:output_type -> rpc.Slice
+	18,  // 193: rpc.Merlin.GetListenerStatus:output_type -> rpc.Message
+	18,  // 194: rpc.Merlin.RemoveListener:output_type -> rpc.Message
+	18,  // 195: rpc.Merlin.RestartListener:output_type -> rpc.Message
+	18,  // 196: rpc.Merlin.SetListenerOption:output_type -> rpc.Message
+	18,  // 197: rpc.Merlin.StartListener:output_type -> rpc.Message
+	18,  // 198: rpc.Merlin.StopListener:output_type -> rpc.Message
+	23,  // 199: rpc.Merlin.Servers:output_type -> rpc.Slice
+	29,  // 200: rpc.Merlin.GetModule:output_type -> rpc.Module
+	23,  // 201: rpc.Merlin.GetModuleList:output_type -> rpc.Slice
+	19,  // 202: rpc.Merlin.RunModule:output_type -> rpc.Messages
+	109, // [109:203] is the sub-list for method output_type
+	15,  // [15:109] is the sub-list for method input_type
+	15,  // [15:15] is the sub-list for extension type_name
+	15,  // [15:15] is the sub-list for extension extendee
+	0,   // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_pkg_rpc_rpc_proto_init() }
@@ -2638,9 +3314,9 @@ func file_pkg_rpc_rpc_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc)), // #nosec G103 -- generated protobuf descriptor conversion
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_rpc_rpc_proto_rawDesc), len(file_pkg_rpc_rpc_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   29,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

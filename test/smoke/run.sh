@@ -6,6 +6,7 @@ MERLIN="${MERLIN:-$(cd "$SMOKE_DIR/../.." && pwd)}"
 AGENT="${AGENT:-$(cd "$MERLIN/.." && pwd)/merlin-agent}"
 ADDR="${ADDR:-127.0.0.1:50661}"
 FILE_TRANSFERS=0
+OPERATOR_ACCESS=0
 PREPARE_ONLY=0
 BASELINE=0
 MEMORY_MATRIX=0
@@ -31,6 +32,7 @@ AGENT_BINARY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --file-transfers) FILE_TRANSFERS=1; shift ;;
+    --operator-access) OPERATOR_ACCESS=1; shift ;;
     --file-transfer-memory) FILE_TRANSFERS=1; MEMORY_MATRIX=1; shift ;;
     --file-transfer-behavior) FILE_TRANSFERS=1; BEHAVIOR=1; shift ;;
     --file-transfer-cancel) FILE_TRANSFERS=1; BEHAVIOR=1; CANCELLATION=1; shift ;;
@@ -58,6 +60,7 @@ while [ $# -gt 0 ]; do
       shift 2 ;;
     --help)
       echo 'Usage: run.sh [--file-transfers --cli BUILT_CLI] [--evidence-dir NEW_DISK_DIRECTORY] [--prepare-only]'
+      echo '       run.sh --operator-access --cli BUILT_CLI [--evidence-dir NEW_DISK_DIRECTORY]'
       echo '       run.sh --run-prepared PREPARED_DIRECTORY'
       echo '       run.sh --file-transfers --baseline --cli NEW_CLI --server-binary OLD_SERVER --agent-binary OLD_AGENT [--prepare-only]'
       echo '       run.sh --file-transfer-memory --cli BUILT_CLI --evidence-dir NEW_DISK_DIRECTORY --prepare-only'
@@ -106,6 +109,12 @@ else
   if [ "$FILE_TRANSFERS" -eq 1 ] && [ ! -x "$CLI" ]; then
     echo '--file-transfers requires an executable --cli path' >&2; exit 2
   fi
+  if [ "$OPERATOR_ACCESS" -eq 1 ] && [ ! -x "$CLI" ]; then
+    echo '--operator-access requires an executable --cli path' >&2; exit 2
+  fi
+  if [ "$OPERATOR_ACCESS" -eq 1 ] && { [ "$PREPARE_ONLY" -eq 1 ] || [ "$FILE_TRANSFERS" -eq 1 ]; }; then
+    echo '--operator-access runs immediately and cannot combine with file-transfer modes' >&2; exit 2
+  fi
   if [ "$BASELINE" -eq 1 ] && { [ "$FILE_TRANSFERS" -ne 1 ] || [ ! -x "$SERVER_BINARY" ] || [ ! -x "$AGENT_BINARY" ]; }; then
     echo '--baseline requires file-transfer mode and pinned old server/Agent binaries' >&2; exit 2
   fi
@@ -134,7 +143,7 @@ else
   if [ -n "$AGENT_BINARY" ]; then cp -- "$AGENT_BINARY" "$WORK/merlinAgent"; else
     (cd "$AGENT" && timeout -k 10 300 go build "${build_args[@]}" -o "$WORK/merlinAgent" .)
   fi
-  if [ "$FILE_TRANSFERS" -eq 1 ]; then cp -- "$CLI" "$WORK/merlin-cli"; fi
+  if [ "$FILE_TRANSFERS" -eq 1 ] || [ "$OPERATOR_ACCESS" -eq 1 ]; then cp -- "$CLI" "$WORK/merlin-cli"; fi
   if [ "$BASELINE" -eq 1 ]; then cp -- "$(dirname "$SERVER_BINARY")/baseline-build.json" "$WORK/"; fi
   if [ "$COMPAT_AGENT_MODE" -eq 1 ]; then cp -- "$(dirname "$AGENT_BINARY")/baseline-build.json" "$WORK/"; fi
   if [ "$COMPAT_AGENT_MODE" -eq 2 ]; then cp -- "$(dirname "$SERVER_BINARY")/baseline-build.json" "$WORK/"; fi
@@ -194,7 +203,7 @@ cleanup() {
 }
 trap cleanup EXIT
 # Refuse occupied loopback ports and insufficient disk. Process names confer no ownership.
-python3 - "$ADDR" "$WORK" "$MEMORY_DIRECTION" "$BEHAVIOR" "$PEER" <<'PY'
+python3 - "$ADDR" "$WORK" "$MEMORY_DIRECTION" "$BEHAVIOR" "$PEER" "$OPERATOR_ACCESS" <<'PY'
 import ipaddress, shutil, socket, sys
 host,port=sys.argv[1].rsplit(':',1)
 if not ipaddress.ip_address(host).is_loopback: raise SystemExit('smoke RPC must use loopback')
@@ -203,12 +212,15 @@ ports=[(host,socket.SOCK_STREAM,int(port)),('127.0.0.1',socket.SOCK_STREAM,18080
 if sys.argv[4] == "1": ports.append(("127.0.0.1",socket.SOCK_STREAM,18081))
 if not sys.argv[3] and sys.argv[4] == "0": ports.extend([('127.0.0.1',socket.SOCK_STREAM,18082),('127.0.0.1',socket.SOCK_STREAM,18443),('127.0.0.1',socket.SOCK_STREAM,18444),('127.0.0.1',socket.SOCK_DGRAM,18445)])
 if len(sys.argv) > 5 and sys.argv[5] == '1': ports.extend([('127.0.0.1',socket.SOCK_STREAM,19001),('127.0.0.1',socket.SOCK_DGRAM,19002),('127.0.0.1',socket.SOCK_STREAM,19003)])
+if sys.argv[6] == '1': ports.append(('127.0.0.1',socket.SOCK_STREAM,50662))
 for bind_host,kind,number in ports:
     with socket.socket(socket.AF_INET,kind) as sock: sock.bind((bind_host,number))
 PY
 # Built-in test defaults stay inside these local binaries; no credential is
 # placed in a command line, manifest, or log by this coordinator.
-(cd "$WORK" && exec "$WORK/merlinServer" -addr "$ADDR" >server.log 2>&1) &
+server_args=(-addr "$ADDR")
+if [ "$OPERATOR_ACCESS" -eq 1 ]; then server_args+=(-mcp-addr 127.0.0.1:50662); fi
+(cd "$WORK" && exec "$WORK/merlinServer" "${server_args[@]}" >server.log 2>&1) &
 SERVER_PID=$!
 python3 "$SMOKE_DIR/cli_pty.py" --workdir "$WORK" --record "$SERVER_PID"
 for _ in $(seq 1 40); do
@@ -218,6 +230,7 @@ for _ in $(seq 1 40); do
 done
 args=(-addr "$ADDR" -agent "$WORK/merlinAgent" -workdir "$WORK" -timeout "${TIMEOUT:-180s}")
 if [ "$FILE_TRANSFERS" -eq 1 ]; then args+=(-file-transfers -cli "$WORK/merlin-cli" -pty-helper "$SMOKE_DIR/cli_pty.py"); fi
+if [ "$OPERATOR_ACCESS" -eq 1 ]; then args+=(-operator-access -cli "$WORK/merlin-cli" -pty-helper "$SMOKE_DIR/cli_pty.py"); fi
 if [ "$BASELINE" -eq 1 ]; then args+=(-baseline); fi
 if [ "$BEHAVIOR" -eq 1 ]; then args+=(-behavior); fi
 if [ "$CANCELLATION" -eq 1 ]; then args+=(-cancellation); fi

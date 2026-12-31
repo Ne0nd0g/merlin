@@ -22,6 +22,7 @@ import time
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 JOB = re.compile(r"Created transfer ([A-Za-z0-9-]+)")
+TOKEN = re.compile(r"mt_[0-9a-f-]{36}_[A-Za-z0-9_-]+")
 
 
 def identity(pid):
@@ -91,6 +92,10 @@ def read_reply(master, child, command, timeout, legacy=False):
         # A created job proves admission even when unrelated asynchronous errors
         # share the prompt. The driver still checks terminal state and bytes.
         rejected = ("upgrade required" in clean.lower() or "[-]" in clean) and not (needs_job and match)
+        if not command and "Successfully connected to Merlin server" in clean:
+            rejected = False
+        if command.startswith("tokens revoke ") and "Automation token revoked" in clean:
+            rejected = False
         prompt = "Merlin" in clean and "»" in clean
         if prompt and time.monotonic() - last_data >= 0.15:
             if needs_job and not match and not rejected:
@@ -99,7 +104,7 @@ def read_reply(master, child, command, timeout, legacy=False):
             # job ID, counters and independent digest, never raw file contents.
             return {"ok": not rejected and not (needs_job and not match),
                     "job": match.group(1) if match else "",
-                    "error": clean[-2048:] if rejected or (needs_job and not match) else "",
+                    "error": TOKEN.sub("[redacted token]", clean[-2048:]) if rejected or (needs_job and not match) else "",
                     "text": clean[-4096:]}
         if child.poll() is not None:
             raise RuntimeError("CLI exited before returning a prompt")

@@ -113,6 +113,21 @@ func (s *Server) GetAgentActiveJobs(ctx context.Context, id *pb.ID) (*pb.Jobs, e
 	return returnJobs, nil
 }
 
+// GetAgentJobs returns active and completed jobs for one Agent.
+func (s *Server) GetAgentJobs(ctx context.Context, id *pb.ID) (*pb.Jobs, error) {
+	agentID, err := uuid.Parse(id.Id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Agent ID")
+	}
+	result := &pb.Jobs{}
+	for _, info := range s.jobService.GetAll() {
+		if info.AgentID() == agentID {
+			result.Jobs = append(result.Jobs, s.jobToJobInfo(info))
+		}
+	}
+	return result, nil
+}
+
 // GetAllActiveJobs returns all Agent jobs that have not completed
 func (s *Server) GetAllActiveJobs(ctx context.Context, e *emptypb.Empty) (*pb.Jobs, error) {
 	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "empty", e)
@@ -141,6 +156,7 @@ func (s *Server) jobToJobInfo(job jobs.Info) *pb.Job {
 	j := &pb.Job{
 		ID:      job.ID(),
 		AgentID: job.AgentID().String(),
+		Kind:    job.Type(),
 		Command: job.Command(),
 		Created: job.Created().Format(time.RFC3339),
 		Status:  job.StatusString(),

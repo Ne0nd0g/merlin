@@ -50,6 +50,8 @@ func main() {
 	extra := flag.Bool("extra", defaults.Extra, "Enable extra debug logging")
 	dotnetBin := flag.String("dotnetBin", defaults.DotNetBin, "File path to the 'dotnet' executable used by the SharpGen module; defaults to 'dotnet' resolved from the server's PATH")
 	configPath := flag.String("config", "", "Read and automatically save server and listener configuration at this path")
+	tokenStore := flag.String("token-store", "data/operator-tokens.json", "Protected local store for operator-issued automation tokens")
+	mcpAddr := flag.String("mcp-addr", "", "Optional loopback address for the built-in MCP control endpoint")
 	v := flag.Bool("version", false, "Print the version number and exit")
 	flag.Parse()
 
@@ -122,6 +124,9 @@ func main() {
 		log.Fatal(err)
 	}
 	service.SetFileTransferChunkSize(settings.FileTransferChunkSize)
+	if err = service.ConfigureAutomation(*tokenStore, *mcpAddr); err != nil {
+		log.Fatal(err)
+	}
 	if *configPath != "" {
 		if err = service.Configure(*configPath, document, settings, configExists); err != nil {
 			log.Fatal(err)

@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Add expiring, password-issued automation tokens with scoped gRPC access and optional callback/listener restrictions. The existing password retains full operator access; listener credentials are redacted from token reads unless separately granted.
+- Add a loopback-only built-in MCP endpoint for scoped read tools, including Agent task lists and correlated result chunks. Verified stdout, stderr and typed outcomes remain available while jobs are retained by the running server.
 - The server can load a protected configuration file with `-config` and automatically save successful listener creation, option changes, starts, stops, and deletion. Saved HTTP-family listeners resume agent traffic after restart; peer listener definitions and their IDs are restored. Thanks to @k33pn3xtlvl for proposing server-side listener persistence in [PR #154](https://github.com/Ne0nd0g/merlin/pull/154).
 
 ### Fixed

@@ -88,6 +88,13 @@ service Merlin {
   rpc GetAllActiveJobs(google.protobuf.Empty) returns (Jobs) {}
   rpc GetAgentJobs(ID) returns (Jobs) {}
   rpc GetAgentActiveJobs(ID) returns (Jobs) {}
+  rpc ListJobs(JobListRequest) returns (JobsPage) {}
+  rpc GetJobResult(JobResultRequest) returns (JobResultChunk) {}
+
+  // Password-only management of automation credentials.
+  rpc CreateAutomationToken(TokenCreateRequest) returns (TokenCreated) {}
+  rpc ListAutomationTokens(google.protobuf.Empty) returns (TokenList) {}
+  rpc RevokeAutomationToken(ID) returns (google.protobuf.Empty) {}
 
   // Listener
   rpc CreateListener(Options) returns (Message) {}
@@ -176,10 +183,73 @@ message Job {
   string Completed = 5;
   string Status = 6;
   string Sent = 7;
+  string Kind = 8;
 }
 
 message Jobs {
   repeated Job jobs = 1;
+}
+
+message JobListRequest {
+  string agent_id = 1;
+  uint32 offset = 2;
+  uint32 limit = 3;
+}
+
+message JobsPage {
+  repeated Job jobs = 1;
+  uint32 next_offset = 2;
+  bool has_more = 3;
+}
+
+message JobResultRequest {
+  string job_id = 1;
+  string channel = 2; // stdout, stderr, or summary
+  uint64 offset = 3;
+  uint32 max_bytes = 4;
+}
+
+message JobResultChunk {
+  string job_id = 1;
+  string agent_id = 2;
+  string kind = 3;
+  string state = 4; // pending, complete, missing, or unavailable
+  string channel = 5;
+  bytes data = 6;
+  uint64 total_bytes = 7;
+  uint64 next_offset = 8;
+  bool finished = 9;
+  string unavailable_reason = 10;
+  int64 received_unix = 11; // verified Agent result receipt, when available
+}
+
+message TokenCreateRequest {
+  string label = 1;
+  repeated string scopes = 2;
+  repeated string callback_ids = 3;
+  repeated string listener_ids = 4;
+  int64 expires_unix = 5;
+}
+
+message TokenCreated {
+  string id = 1;
+  string secret = 2;
+  int64 expires_unix = 3;
+}
+
+message TokenMetadata {
+  string id = 1;
+  string label = 2;
+  repeated string scopes = 3;
+  repeated string callback_ids = 4;
+  repeated string listener_ids = 5;
+  int64 created_unix = 6;
+  int64 expires_unix = 7;
+  bool revoked = 8;
+}
+
+message TokenList {
+  repeated TokenMetadata tokens = 1;
 }
 
 enum MessageLevel {

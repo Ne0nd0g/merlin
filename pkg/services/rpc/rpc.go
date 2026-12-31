@@ -29,12 +29,14 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	transfers "github.com/Ne0nd0g/merlin/v2/pkg/services/transfer"
 	"log"
 	"log/slog"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -46,9 +48,10 @@ import (
 	// 3rd Party
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	// Internal
@@ -74,6 +77,7 @@ type Server struct {
 	messageRepo    message.Repository             // messageRepo is the repository (data store) of messages to send to connected CLI clients
 	agentService   *agent.Service                 // agentService is the service used to interact with the Agents service on the server
 	jobService     *job.Service                   // jobService is the service used to interact with the agent Job service on the server
+	automation     *automationStore               // automation holds scoped operator credentials
 	configMu       sync.Mutex                     // configMu serializes listener mutations and persistence
 	configPath     string                         // configPath is empty when file persistence is disabled
 	serverSettings config.ServerSettings          // serverSettings are the effective launch values saved with listeners
@@ -85,6 +89,7 @@ type Service struct {
 	rpcServer *Server
 	password  string // password is the string that connecting RPC clients must have
 	tlsConfig *tls.Config
+	mcpAddr   string // mcpAddr is an optional loopback control endpoint
 }
 
 // services in the instantiated Service structure for this CLI service
@@ -130,6 +135,18 @@ func withMemoryClientRepository() client.Repository {
 // withMemoryClientMessageRepository creates and returns a new in-memory repository for messages to be sent to RCP clients
 func withMemoryClientMessageRepository() message.Repository {
 	return memoryMessage.NewRepository()
+}
+
+// ConfigureAutomation loads the protected token index and optionally enables
+// the local MCP control endpoint before Run starts serving requests.
+func (s *Service) ConfigureAutomation(tokenPath, mcpAddr string) error {
+	store, err := openAutomationStore(tokenPath)
+	if err != nil {
+		return err
+	}
+	s.rpcServer.automation = store
+	s.mcpAddr = mcpAddr
+	return s.rpcServer.jobService.ConfigureResults("data/temp/job-results")
 }
 
 /* SERVER */
@@ -229,14 +246,18 @@ func (s *Server) Socks(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, e
 	switch strings.ToLower(in.Arguments[0]) {
 	case "list":
 		socksListeners := socks.GetListeners()
+		principal := principalFromContext(ctx)
 		var data string
 		header := "\n\tAgent\t\t\t\tInterface:Port\n"
 		header += "==========================================================\n"
-		if len(socksListeners) > 0 {
-			data += header
-			for _, v := range socksListeners {
-				data += fmt.Sprintf("%s\t%s\n", v[0], v[1])
+		for _, v := range socksListeners {
+			if len(v) < 2 || !principal.callback(v[0]) {
+				continue
 			}
+			data += fmt.Sprintf("%s\t%s\n", v[0], v[1])
+		}
+		if data != "" {
+			data = header + data
 		} else {
 			data = "there are currently 0 SOCKS5 listeners"
 		}
@@ -278,62 +299,90 @@ func (s *Server) Socks(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, e
 
 /* SERVICE */
 
-// authentication is a gRPC interceptor that checks the incoming connection for the correct password
-func (s *Service) authentication(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
-	var rpcClient string
-	peerClient, k := peer.FromContext(ctx)
-	if !k {
-		slog.Warn("unable to get the peer from the request context", "Method", info.FullMethod)
-	} else {
-		rpcClient = peerClient.Addr.String()
+func (s *Service) resolveAutomationPrincipal(auth string) (automationPrincipal, error) {
+	if auth == s.password {
+		return automationPrincipal{full: true}, nil
 	}
-
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		slog.Warn("incoming connection did not contain metadata", "Method", info.FullMethod, "Client", rpcClient)
-		return nil, fmt.Errorf("access denied")
+	if strings.HasPrefix(auth, "Bearer ") && s.rpcServer.automation != nil {
+		if record, ok := s.rpcServer.automation.verify(strings.TrimPrefix(auth, "Bearer ")); ok {
+			return principalFromRecord(record), nil
+		}
 	}
-	auth := md["authorization"]
-	if len(auth) < 1 {
-		slog.Warn("incoming connection context did not contain 'authorization' metadata", "Method", info.FullMethod, "Client", rpcClient)
-		return nil, fmt.Errorf("access denied")
-	}
-	if strings.Join(auth, "") != s.password {
-		slog.Debug("incoming connection context contained the wrong password", "Method", info.FullMethod, "Client", rpcClient)
-		slog.Warn("incoming connection context did not contain the correct password", "Method", info.FullMethod, "Client", rpcClient)
-		return nil, fmt.Errorf("access denied")
-	}
-	slog.Debug("authentication successful", "Method", info.FullMethod, "Client", rpcClient)
-	return handler(ctx, req)
+	return automationPrincipal{}, fmt.Errorf("access denied")
 }
 
-// authenticationStream is a gRPC interceptor that checks the incoming stream for the correct password
-func (s *Service) authenticationStream(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-	var rpcClient string
-	peerClient, k := peer.FromContext(stream.Context())
-	if !k {
-		slog.Warn("unable to get the peer from the request context", "Method", info.FullMethod, "Client", rpcClient)
-	} else {
-		rpcClient = peerClient.Addr.String()
+// authentication resolves a password or scoped token before a unary action.
+func (s *Service) authentication(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok || len(md.Get("authorization")) != 1 {
+		return nil, fmt.Errorf("access denied")
 	}
+	principal, err := s.resolveAutomationPrincipal(md.Get("authorization")[0])
+	if err != nil {
+		return nil, err
+	}
+	method := methodName(info.FullMethod)
+	if err := s.rpcServer.authorizeRPC(principal, method, req); err != nil {
+		return nil, err
+	}
+	ctx = context.WithValue(ctx, automationPrincipalKey{}, principal)
+	response, err := handler(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return s.rpcServer.filterRPCResponse(principal, method, response)
+}
 
+// principalServerStream keeps the scoped identity attached to a gRPC stream.
+type principalServerStream struct {
+	grpc.ServerStream
+	ctx       context.Context
+	principal automationPrincipal
+	server    *Server
+	method    string
+}
+
+func (stream *principalServerStream) Context() context.Context { return stream.ctx }
+
+func (stream *principalServerStream) RecvMsg(message any) error {
+	if err := stream.ServerStream.RecvMsg(message); err != nil {
+		return err
+	}
+	if stream.principal.full {
+		return nil
+	}
+	if !stream.server.automation.active(stream.principal.id) {
+		return status.Error(codes.Unauthenticated, "access denied")
+	}
+	if stream.method == "UploadContent" {
+		chunk, ok := message.(*pb.TransferContent)
+		if !ok {
+			return automationDenied()
+		}
+		transfer, err := transfers.NewService().Get(chunk.JobId)
+		if err != nil || !stream.principal.callback(transfer.AgentId) {
+			return automationDenied()
+		}
+	}
+	return nil
+}
+
+// authenticationStream rejects unauthorized streams and checks each upload frame.
+func (s *Service) authenticationStream(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 	md, ok := metadata.FromIncomingContext(stream.Context())
-	if !ok {
-		slog.Warn("incoming connection did not contain metadata", "Method", info.FullMethod, "Client", rpcClient)
+	if !ok || len(md.Get("authorization")) != 1 {
 		return fmt.Errorf("access denied")
 	}
-	auth := md["authorization"]
-	if len(auth) < 1 {
-		slog.Warn("incoming connection context did not contain 'authorization' metadata", "Method", info.FullMethod, "Client", rpcClient)
-		return fmt.Errorf("access denied")
+	principal, err := s.resolveAutomationPrincipal(md.Get("authorization")[0])
+	if err != nil {
+		return err
 	}
-	if strings.Join(auth, "") != s.password {
-		slog.Debug("incoming connection context contained the wrong password", "Method", info.FullMethod, "Client", rpcClient)
-		slog.Warn("incoming connection context did not contain the correct password", "Method", info.FullMethod, "Client", rpcClient)
-		return fmt.Errorf("access denied")
+	method := methodName(info.FullMethod)
+	if err := s.rpcServer.authorizeRPC(principal, method, nil); err != nil {
+		return err
 	}
-	slog.Debug("authentication successful", "Method", info.FullMethod, "Client", rpcClient)
-	return handler(srv, stream)
+	wrapper := &principalServerStream{ServerStream: stream, ctx: context.WithValue(stream.Context(), automationPrincipalKey{}, principal), principal: principal, server: s.rpcServer, method: method}
+	return handler(srv, wrapper)
 }
 
 // Run is the primary entry point for start and run this RPC service
@@ -356,12 +405,33 @@ func (s *Service) Run(addr string) error {
 
 	// Register the server with the gRPC server
 	pb.RegisterMerlinServer(grpcServer, s.rpcServer)
+	var mcpHTTP *http.Server
+	if s.mcpAddr != "" {
+		var mcpListener net.Listener
+		mcpHTTP, mcpListener, err = s.startAutomationMCP()
+		if err != nil {
+			_ = lis.Close()
+			return err
+		}
+		go func() {
+			if serveErr := mcpHTTP.Serve(mcpListener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				slog.Error("local MCP server stopped", "error", serveErr)
+			}
+		}()
+		defer mcpHTTP.Close()
+	}
 
 	go s.rpcServer.ListenForClientMessages()
 
 	shutdown, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go func() { <-shutdown.Done(); grpcServer.Stop() }()
+	go func() {
+		<-shutdown.Done()
+		grpcServer.Stop()
+		if mcpHTTP != nil {
+			_ = mcpHTTP.Shutdown(context.Background())
+		}
+	}()
 	defer func() {
 		done := make(chan error, 1)
 		go func() { done <- transfers.NewService().Shutdown() }()
