@@ -4,14 +4,14 @@ go 1.27.5
 
 require (
 	github.com/Binject/go-donut v0.0.0-20220908180326-fcdcc35d591c
-	github.com/Ne0nd0g/merlin-message v1.4.0
+	github.com/Ne0nd0g/merlin-message v1.5.0
 	github.com/cretz/gopaque v0.1.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/quic-go/quic-go v0.63.0
 	go.dedis.ch/kyber/v3 v3.1.0
 	golang.org/x/net v0.65.0
-	google.golang.org/grpc v1.83.2 // pinned <1.84: v1.84.0 regressed GO-2026-6443; next stable fix is v1.85.x
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
 

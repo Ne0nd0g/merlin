@@ -79,17 +79,17 @@ func (r *Repository) AddLinkedAgent(id uuid.UUID, link uuid.UUID) error {
 
 // Exists check's to see if the Agent is in the repository
 func (r *Repository) Exists(id uuid.UUID) bool {
-	for a := range r.agents {
-		if a == id {
-			return true
-		}
-	}
-	return false
+	r.Lock()
+	defer r.Unlock()
+	_, ok := r.agents[id]
+	return ok
 }
 
 // Get returns a COPY of the Agent entity. The caller should not try to modify the copy as it won't be updated
 // in the repository
 func (r *Repository) Get(id uuid.UUID) (agents.Agent, error) {
+	r.Lock()
+	defer r.Unlock()
 	agent, ok := r.agents[id]
 	if ok {
 		return agent, nil

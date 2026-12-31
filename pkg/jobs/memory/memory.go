@@ -106,7 +106,13 @@ func (r *Repository) Clear(agentID uuid.UUID) error {
 
 // ClearAll removes all Jobs that have not already been sent for ALL Agents
 func (r *Repository) ClearAll() error {
+	r.Lock()
+	ids := make([]uuid.UUID, 0, len(r.jobsChannel))
 	for id := range r.jobsChannel {
+		ids = append(ids, id)
+	}
+	r.Unlock()
+	for _, id := range ids {
 		err := r.Clear(id)
 		if err != nil {
 			return fmt.Errorf("pkg/jobs/memory.ClearAll(): %s", err)
@@ -117,11 +123,19 @@ func (r *Repository) ClearAll() error {
 
 // GetAll returns all Job Info tracking structures as map to be iterated over
 func (r *Repository) GetAll() map[string]jobs.Info {
-	return r.jobs
+	r.Lock()
+	defer r.Unlock()
+	result := make(map[string]jobs.Info, len(r.jobs))
+	for id, info := range r.jobs {
+		result[id] = info
+	}
+	return result
 }
 
 // GetInfo returns the Job Info tracking structure for the associate Job ID
 func (r *Repository) GetInfo(jobID string) (jobs.Info, error) {
+	r.Lock()
+	defer r.Unlock()
 	info, ok := r.jobs[jobID]
 	if !ok {
 		return info, fmt.Errorf("pkg/jobs/memory.GetInfo(): unable to find structure for job %s", jobID)
@@ -168,4 +182,15 @@ func (r *Repository) UpdateInfo(info jobs.Info) error {
 	}
 	r.jobs[info.ID()] = info
 	return nil
+}
+
+// Track records transfer metadata without queueing a payload or file bytes.
+// The transfer service alone schedules its phases at ordinary check-ins.
+func (r *Repository) Track(info jobs.Info) {
+	r.Lock()
+	defer r.Unlock()
+	if _, exists := r.jobsChannel[info.AgentID()]; !exists {
+		r.jobsChannel[info.AgentID()] = make(chan jobs2.Job, 100)
+	}
+	r.jobs[info.ID()] = info
 }

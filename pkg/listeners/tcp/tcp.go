@@ -273,7 +273,7 @@ func (l *Listener) Construct(msg messages.Base, key []byte) (data []byte, err er
 // a messages.Base structure is returned. The key is used for decryption transforms. If an empty key is passed in, then
 // the listener's interface encryption key will be used.
 func (l *Listener) Deconstruct(data, key []byte) (messages.Base, error) {
-	slog.Debug(fmt.Sprintf("pkg/listeners/tcp.Deconstruct(): entering into function with Data length %d and key: %x", len(data), key))
+	slog.Debug(fmt.Sprintf("pkg/listeners/tcp.Deconstruct(): entering into function with Data length %d", len(data)))
 	//fmt.Printf("pkg/listeners/tcp.Deconstruct(): entering into function with Data length %d and key: %x\n", len(data), key)
 
 	// Get the listener's interface encryption key

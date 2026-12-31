@@ -6,12 +6,23 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+- Keep cancellation confirmed when a lost acknowledgement leaves the sender behind the receiver; preserve received-byte progress and report remote cleanup errors.
+
+### Changed
+
+- Breaking: standalone upload/download now require the bounded transfer protocol; legacy RPCs and whole-file fallback are rejected. The first compatible set is message v1.5.0, server v2.4.0, Agent v2.7.0 and CLI v1.4.0; publish the message contract first. Existing Go module paths are retained.
+- Transfers stream through owned disk staging with receiver-confirmed progress, queued admission, cancellation, digest verification and destination-preserving replacement. They retain normal Agent timing and do not resume after restart.
+- Configure raw chunk bytes with `-file-transfer-chunk-size` or saved `fileTransferChunkSize` (default 524288, range 1024–1048576); commands can override the default. Peer routes enforce encoded-message and retained-buffer budgets.
+
+
 ### Added
 
 - The server can load a protected configuration file with `-config` and automatically save successful listener creation, option changes, starts, stops, and deletion. Saved HTTP-family listeners resume agent traffic after restart; peer listener definitions and their IDs are restored. Thanks to @k33pn3xtlvl for proposing server-side listener persistence in [PR #154](https://github.com/Ne0nd0g/merlin/pull/154).
 
 ### Fixed
 
+- Upgrade gRPC to v1.86.0 to address [GHSA-c8wq-grc8-qgrw](https://github.com/grpc/grpc-go/security/advisories/GHSA-c8wq-grc8-qgrw) in the file-transfer compatibility tap.
+- Prevent a concurrent Agent-map read/write crash when Agent check-ins overlap repository lookups.
 - End-to-end regression tests now resolve released Agent dependencies without a sibling checkout, removing stale vulnerable test dependencies.
 - Return decoded bytes from the `base64-byte` listener transform so native agent messages can pass through this configured encoding.
 - Server release builds now collect every Agent binary from the Makefile's selected output location instead of looking under the source's fallback version.

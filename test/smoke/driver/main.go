@@ -6,7 +6,8 @@
 //   - transports exercised: HTTP, H2C (clear-text) and HTTPS, HTTP2, HTTP3 (TLS; self-signed
 //     cert generated here, agent dials with -secure=false so it skips verification).
 //   - on the clear-text HTTP transport it also checks two initial URL paths and a live URL
-//     update, then runs upload + download jobs; the upload is content-verified.
+//     update, then checks upload and download: content for a compatible Agent, or
+//     upgrade-required rejection for an older Agent.
 //
 // Exit code 0 means every transport passed; non-zero means at least one failed.
 package main
@@ -19,8 +20,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
+	"debug/buildinfo"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"math/big"
@@ -29,13 +31,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	pb "github.com/Ne0nd0g/merlin/v2/pkg/rpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -56,30 +62,127 @@ var transports = []transport{
 	{"HTTP3", "HTTP3", "http3", "https", "18445", true},
 }
 
+var fileTransferCLIAddress *string
+
 var (
-	client   pb.MerlinClient
-	agentBin string
-	lhost    string
-	psk      string
-	workdir  string
-	perTO    time.Duration
+	client           pb.MerlinClient
+	agentBin         string
+	lhost            string
+	psk              string
+	workdir          string
+	perTO            time.Duration
+	fileTransfers    bool
+	baseline         bool
+	cliBin           string
+	ptyHelper        string
+	memorySize       int64
+	memoryDirection  string
+	behavior         bool
+	cancellation     bool
+	filesystem       bool
+	fifo             bool
+	saturation       bool
+	restart          bool
+	serverRestart    bool
+	legacyCLI        bool
+	compatAgentMode  int
+	peer             bool
+	generated        bool
+	windowsMode      bool
+	winSSHConfig     string
+	winRemoteDir     string
+	winSMBPipe       string
+	winSMBReverse    bool
+	peerCase         string
+	agentURLOverride string
 )
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:50051", "Merlin server gRPC address")
+	fileTransferCLIAddress = addr
 	password := flag.String("password", "merlin", "RPC client password")
 	flag.StringVar(&agentBin, "agent", "", "path to the compiled merlin agent binary")
 	flag.StringVar(&lhost, "lhost", "127.0.0.1", "listener interface")
 	flag.StringVar(&psk, "psk", "merlin", "listener/agent pre-shared key")
 	flag.StringVar(&workdir, "workdir", "", "scratch dir for certs and upload/download files (default: temp)")
 	flag.DurationVar(&perTO, "timeout", 60*time.Second, "per-transport timeout")
+	flag.BoolVar(&baseline, "baseline", false, "old-binary control followed by expected large-transfer failure")
+	flag.BoolVar(&fileTransfers, "file-transfers", false, "exercise the bounded transfer acceptance cases")
+	flag.StringVar(&cliBin, "cli", "", "path to the built interactive CLI")
+	flag.StringVar(&ptyHelper, "pty-helper", "", "path to the owned CLI PTY controller")
+	flag.Int64Var(&memorySize, "memory-size", 0, "frozen measured memory fixture size")
+	flag.StringVar(&memoryDirection, "memory-direction", "", "frozen memory upload/download direction")
+	flag.BoolVar(&behavior, "behavior", false, "frozen real scheduler and loss acceptance")
+	flag.BoolVar(&cancellation, "cancellation", false, "frozen actual cancellation and replacement acceptance")
+	flag.BoolVar(&filesystem, "filesystem", false, "frozen destination filesystem rejection acceptance")
+	flag.BoolVar(&fifo, "fifo", false, "frozen read-to-EOF FIFO acceptance")
+	flag.BoolVar(&saturation, "saturation", false, "frozen real Agent admission saturation acceptance")
+	flag.BoolVar(&restart, "restart", false, "frozen owned Agent restart exclusion acceptance")
+	flag.BoolVar(&serverRestart, "server-restart", false, "frozen owned server restart exclusion acceptance")
+	flag.BoolVar(&legacyCLI, "legacy-cli", false, "frozen old CLI to new server rejection acceptance")
+	flag.IntVar(&compatAgentMode, "compat-agent-mode", 0, "1: new server/old Agent; 2: old server/new Agent")
+	flag.BoolVar(&peer, "peer", false, "real negative-wait TCP/UDP and nested peer transfer acceptance")
+	flag.BoolVar(&generated, "generated", false, "real generated-file result ownership with tagged benign fixture")
+	flag.BoolVar(&windowsMode, "windows-transfer", false, "real Windows Agent transfer acceptance")
+	flag.StringVar(&winSSHConfig, "windows-ssh-config", "", "pinned SSH configuration for the owned Windows VM")
+	flag.StringVar(&winRemoteDir, "windows-remote-dir", "", "run-owned C:/merlin destination directory")
+	flag.StringVar(&winSMBPipe, "windows-smb-pipe", "", "run-owned Windows named pipe for SMB peer acceptance")
+	flag.BoolVar(&winSMBReverse, "windows-smb-reverse", false, "child initiates connection to owned Windows parent SMB listener")
+	flag.StringVar(&peerCase, "peer-case", "", "all, reverse, udp-pair, or udp-download")
 	flag.Parse()
+	if compatAgentMode < 0 || compatAgentMode > 2 || (compatAgentMode != 0 && (!fileTransfers || behavior || baseline)) {
+		exit("Agent compatibility requires isolated file-transfer mode")
+	}
+	if peer && (!fileTransfers || behavior || baseline || compatAgentMode != 0 || (peerCase != "all" && peerCase != "reverse" && peerCase != "udp-pair" && peerCase != "udp-download")) {
+		exit("peer mode requires isolated file-transfer builds")
+	}
+	if winSMBReverse && (!windowsMode || winSMBPipe == "") {
+		exit("reverse SMB requires an isolated Windows SMB transfer fixture")
+	}
+	if legacyCLI && !behavior {
+		exit("legacy CLI compatibility requires behavior mode")
+	}
+	if serverRestart && !behavior {
+		exit("server restart requires behavior mode")
+	}
+	if restart && !behavior {
+		exit("restart requires behavior mode")
+	}
+	if saturation && !behavior {
+		exit("saturation requires behavior mode")
+	}
+	if fifo && !behavior {
+		exit("FIFO requires behavior mode")
+	}
+	if filesystem && !behavior {
+		exit("filesystem requires behavior mode")
+	}
+	if cancellation && !behavior {
+		exit("cancellation requires behavior mode")
+	}
+	if behavior && (!fileTransfers || baseline || memorySize != 0) {
+		exit("behavior mode requires matching file-transfer builds")
+	}
+	if windowsMode && (!fileTransfers || winSSHConfig == "" || winRemoteDir == "" || behavior || peer || baseline || strings.ContainsAny(winSMBPipe, `\/`)) {
+		exit("Windows transfer mode requires an isolated file-transfer build, SSH config and owned remote directory")
+	}
+	if flag.NArg() != 0 {
+		exit("unexpected positional arguments")
+	}
+	if memorySize != 0 || memoryDirection != "" {
+		if baseline || !fileTransfers || (memorySize != 16<<20 && memorySize != 1<<30) || (memoryDirection != "upload" && memoryDirection != "download") {
+			exit("memory case requires frozen size, direction and file-transfer mode")
+		}
+	}
+	if fileTransfers && (cliBin == "" || ptyHelper == "") {
+		exit("file transfers require -cli and -pty-helper")
+	}
 
 	if agentBin == "" {
 		exit("the -agent flag (path to the agent binary) is required")
 	}
 	if workdir == "" {
-		workdir, _ = os.MkdirTemp("", "merlin-smoke-")
+		exit("-workdir is required and must name an owned disk directory")
 	}
 
 	// Mirror the CLI: always dial TLS (server serves a self-signed cert) and attach the password
@@ -90,6 +193,9 @@ func main() {
 	conn, err := grpc.NewClient(*addr,
 		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{InsecureSkipVerify: true})), // #nosec G402 - local self-signed server
 		grpc.WithUnaryInterceptor(unary),
+		grpc.WithStreamInterceptor(func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+			return streamer(metadata.AppendToOutgoingContext(ctx, "authorization", *password), desc, cc, method, opts...)
+		}),
 	)
 	if err != nil {
 		exit("dial %s: %s", *addr, err)
@@ -102,6 +208,11 @@ func main() {
 		exit("generate TLS cert: %s", err)
 	}
 
+	if windowsMode {
+		transports = []transport{transports[2]}
+	} else if baseline || memorySize > 0 || behavior || compatAgentMode != 0 || peer || generated {
+		transports = transports[:1]
+	}
 	fmt.Printf("Running %d transports (per-transport timeout %s)\n", len(transports), perTO)
 	failures := 0
 	for _, t := range transports {
@@ -109,6 +220,9 @@ func main() {
 		if err := runTransport(t, certPath, keyPath); err != nil {
 			fmt.Printf("  FAIL %s: %s\n", t.name, err)
 			failures++
+			if errors.Is(err, syscall.ENOSPC) || strings.Contains(err.Error(), "no space left on device") {
+				break
+			}
 		} else {
 			fmt.Printf("  PASS %s\n", t.name)
 		}
@@ -139,6 +253,11 @@ func runTransport(t transport, certPath, keyPath string) error {
 	o["Port"] = t.port
 	o["PSK"] = psk
 	o["URLS"] = "/one,/two"
+	if saturation {
+		for i := 2; i <= 8; i++ {
+			o["URLS"] += fmt.Sprintf(",/slot-%d", i)
+		}
+	}
 	path := "/one"
 	if t.tls {
 		o["X509Cert"] = certPath
@@ -163,6 +282,23 @@ func runTransport(t transport, certPath, keyPath string) error {
 		_, _ = client.RemoveListener(dctx, &pb.ID{Id: lid})
 	}()
 
+	listenerStatus, err := client.GetListenerStatus(ctx, &pb.ID{Id: lid})
+	if err != nil || !strings.EqualFold(listenerStatus.GetMessage(), "running") {
+		return fmt.Errorf("owned listener did not start: %v", err)
+	}
+	if windowsMode {
+		return runWindowsTransport(ctx, t)
+	}
+	var proxy *faultProxy
+	if behavior {
+		proxy, err = startFaultProxy()
+		if err != nil {
+			return err
+		}
+		defer proxy.Close()
+		agentURLOverride = "http://" + net.JoinHostPort(lhost, "18081")
+		defer func() { agentURLOverride = "" }()
+	}
 	agentID, stopAgent, err := launchAgent(ctx, t, path)
 	if err != nil {
 		return err
@@ -174,6 +310,59 @@ func runTransport(t transport, certPath, keyPath string) error {
 		return client.PWD(ctx, &pb.ID{Id: agentID})
 	}); err != nil {
 		return err
+	}
+	// The pinned old server can crash during unrelated listener restarts. The
+	// compatibility check reaches its real old-file controls on one Agent.
+	if baseline {
+		return runBaselineTransfer(ctx, t, agentID, *fileTransferCLIAddress)
+	}
+	if compatAgentMode != 0 {
+		if err = recordCase(transferCase{ID: "compat-agent-controls", Protocol: t.name, Agent: agentID, Issued: true, Outcome: "PASS"}); err != nil {
+			return err
+		}
+		if compatAgentMode == 1 {
+			return runOldAgentCompatibility(ctx, agentID)
+		}
+		return runOldServerAgentCompatibility(ctx, agentID)
+	}
+	if peer {
+		return runPeerTransfers(ctx, t, agentID, *fileTransferCLIAddress)
+	}
+	if generated {
+		return runGeneratedFile(ctx, t, agentID)
+	}
+	if behavior {
+		if err = recordCase(transferCase{ID: "behavior-controls", Protocol: t.name, Agent: agentID, Issued: true, Outcome: "PASS"}); err != nil {
+			return err
+		}
+		if cancellation {
+			return runCancellation(ctx, t, agentID, *fileTransferCLIAddress)
+		}
+		if filesystem {
+			return runFilesystem(ctx, agentID, *fileTransferCLIAddress)
+		}
+		if fifo {
+			return runFIFO(ctx, agentID, *fileTransferCLIAddress)
+		}
+		if saturation {
+			return runSaturation(ctx, t, agentID, *fileTransferCLIAddress)
+		}
+		if restart {
+			return runAgentRestart(ctx, t, agentID, stopAgent, *fileTransferCLIAddress)
+		}
+		if serverRestart {
+			return runServerRestart(ctx, t, agentID, *fileTransferCLIAddress, stopAgent)
+		}
+		if legacyCLI {
+			return runOldCLICompatibility(ctx, agentID, *fileTransferCLIAddress)
+		}
+		return runBehavior(ctx, t, agentID, *fileTransferCLIAddress, proxy)
+	}
+	if memorySize > 0 {
+		if err = recordCase(transferCase{ID: "memory-controls", Protocol: t.name, Agent: agentID, Issued: true, Outcome: "PASS"}); err != nil {
+			return err
+		}
+		return runMemoryTransfer(ctx, t, agentID, *fileTransferCLIAddress)
 	}
 	if err = pwdOnPath(ctx, t, "/two"); err != nil {
 		return err
@@ -207,12 +396,29 @@ func runTransport(t transport, certPath, keyPath string) error {
 	}
 	step("two restarts retained listener ID, options, routes, and agent jobs")
 
-	// upload + download only on the clear-text HTTP transport (keeps the matrix fast).
-	if t.name == "HTTP" {
-		if err = uploadTest(ctx, agentID); err != nil {
+	if fileTransfers {
+		if err = recordCase(transferCase{ID: strings.ToLower(t.name) + "-controls", Protocol: t.name, Agent: agentID, Issued: true, Outcome: "PASS"}); err != nil {
 			return err
 		}
-		if err = downloadTest(ctx, agentID); err != nil {
+		if err = runTransferTransport(ctx, t, agentID, *fileTransferCLIAddress); err != nil {
+			return err
+		}
+	}
+	// Keep the small direct-RPC controls in the ordinary smoke path.
+
+	if t.name == "HTTP" {
+		supportsTransfers, supportErr := agentSupportsTransfers(agentBin)
+		if supportErr != nil {
+			return supportErr
+		}
+		if supportsTransfers {
+			if err = uploadTest(ctx, agentID); err != nil {
+				return err
+			}
+			if err = downloadTest(ctx, agentID); err != nil {
+				return err
+			}
+		} else if err = legacyAgentTransferTest(ctx, agentID); err != nil {
 			return err
 		}
 		if err = pwdOnPath(ctx, t, "/two"); err != nil {
@@ -280,6 +486,9 @@ func occupiedPortRestart(ctx context.Context, lid string) error {
 func launchAgent(ctx context.Context, t transport, path string) (string, func(), error) {
 	preA := idSet(agentIDs(ctx))
 	url := fmt.Sprintf("%s://%s:%s%s", t.scheme, lhost, t.port, path)
+	if agentURLOverride != "" {
+		url = agentURLOverride + path
+	}
 	routeName := strings.Trim(path, "/")
 	if routeName == "" {
 		routeName = "root"
@@ -290,11 +499,30 @@ func launchAgent(ctx context.Context, t transport, path string) (string, func(),
 		return "", nil, fmt.Errorf("create agent log: %w", err)
 	}
 	step("launching agent -> %s (log: %s)", url, logPath)
-	agent := exec.Command(agentBin, "-url", url, "-psk", psk, "-proto", t.agentProto, "-secure", "false", "-sleep", "1s") // #nosec G204 - local test binary
+	sleep := "1s"
+	if fileTransfers && !peer {
+		sleep = "0s"
+	}
+	skew := "0"
+	if behavior {
+		sleep = "1s"
+		skew = "250"
+	}
+	args := []string{"-url", url, "-proto", t.agentProto, "-secure=false", "-sleep", sleep, "-skew", skew}
+	if psk != "merlin" {
+		args = append(args, "-psk", psk)
+	}
+	agent := exec.Command(agentBin, args...) // #nosec G204 - local test binary
+	agent.Dir = workdir
 	agent.Stdout, agent.Stderr = alog, alog
 	if err := agent.Start(); err != nil {
 		_ = alog.Close()
 		return "", nil, fmt.Errorf("start agent: %w", err)
+	}
+	if err = recordOwnedProcess(agent.Process); err != nil {
+		_ = agent.Process.Kill()
+		_, _ = agent.Process.Wait()
+		return "", nil, err
 	}
 	stop := func() {
 		_ = agent.Process.Kill()
@@ -329,41 +557,86 @@ func pwdOnPath(ctx context.Context, t transport, path string) error {
 	})
 }
 
-// uploadTest sends known content to a local destination path and verifies the agent wrote it.
-func uploadTest(ctx context.Context, agentID string) error {
-	content := fmt.Sprintf("merlin-smoke-upload-%d", time.Now().UnixNano())
-	dest := filepath.Join(workdir, "upload-dest.txt")
-	_ = os.Remove(dest)
-	b64 := base64.StdEncoding.EncodeToString([]byte(content))
-	if err := runJob(ctx, "upload", agentID, func() (*pb.Message, error) {
-		return client.Upload(ctx, &pb.AgentCMD{ID: agentID, Arguments: []string{b64, dest}})
-	}); err != nil {
-		return err
-	}
-	got, err := os.ReadFile(dest) // #nosec G304 - path we created under workdir
+// agentSupportsTransfers reads the built Agent's pinned wire module so the
+// ordinary smoke can check the expected result for either release generation.
+// A newer module is not proof of support: its positive transfer still has to pass.
+func agentSupportsTransfers(path string) (bool, error) {
+	info, err := buildinfo.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("upload: reading agent-written file %s: %w", dest, err)
+		return false, fmt.Errorf("read Agent build metadata: %w", err)
 	}
-	if string(got) != content {
-		return fmt.Errorf("upload: content mismatch: got %q want %q", string(got), content)
+	for _, dependency := range info.Deps {
+		if dependency.Path != "github.com/Ne0nd0g/merlin-message" {
+			continue
+		}
+		version := strings.TrimPrefix(dependency.Version, "v")
+		parts := strings.Split(version, ".")
+		if len(parts) != 3 || strings.ContainsAny(parts[2], "-+") {
+			return false, fmt.Errorf("unrecognized Agent message module version %q", dependency.Version)
+		}
+		major, majorErr := strconv.Atoi(parts[0])
+		minor, minorErr := strconv.Atoi(parts[1])
+		if majorErr != nil || minorErr != nil {
+			return false, fmt.Errorf("unrecognized Agent message module version %q", dependency.Version)
+		}
+		return major > 1 || (major == 1 && minor >= 5), nil
 	}
-	step("upload verified: %s", dest)
+	return false, fmt.Errorf("agent build metadata has no merlin-message dependency")
+}
+
+// legacyAgentTransferTest requires the old Agent to be rejected before either
+// transfer starts, while the surrounding smoke still checks ordinary jobs.
+func legacyAgentTransferTest(ctx context.Context, agentID string) error {
+	if err := uploadTest(ctx, agentID); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "upgrade required") {
+		return fmt.Errorf("old Agent upload should require upgrade, got %v", err)
+	}
+	if err := downloadTest(ctx, agentID); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "upgrade required") {
+		return fmt.Errorf("old Agent download should require upgrade, got %v", err)
+	}
+	for _, path := range []string{
+		filepath.Join(workdir, "small-upload-destination.bin"),
+		filepath.Join(workdir, "data", "agents", agentID, "small-download-source.bin"),
+	} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("old Agent transfer created destination %q: %v", path, err)
+		}
+	}
+	step("old Agent upload and download rejected before destination mutation")
 	return nil
 }
 
-// downloadTest asks the agent to return a local file; success is the job completing.
-func downloadTest(ctx context.Context, agentID string) error {
-	src := filepath.Join(workdir, "download-src.txt")
-	if err := os.WriteFile(src, []byte("merlin-smoke-download"), 0o600); err != nil {
-		return fmt.Errorf("download: writing source: %w", err)
-	}
-	if err := runJob(ctx, "download", agentID, func() (*pb.Message, error) {
-		return client.Download(ctx, &pb.AgentCMD{ID: agentID, Arguments: []string{src}})
-	}); err != nil {
+// uploadTest sends known content to a local destination path and verifies the agent wrote it.
+func uploadTest(ctx context.Context, agentID string) error {
+	source := filepath.Join(workdir, "small-upload-source.bin")
+	dest := filepath.Join(workdir, "small-upload-destination.bin")
+	if err := os.WriteFile(source, []byte("bounded upload control"), 0600); err != nil {
 		return err
 	}
-	step("download completed: %s", src)
-	return nil
+	status, err := stageFixture(ctx, agentID, source, dest, 1024)
+	if err != nil {
+		return err
+	}
+	final, err := waitTransfer(ctx, status.JobId)
+	if err != nil {
+		return err
+	}
+	return verifyFixture(source, final.Destination)
+}
+
+func downloadTest(ctx context.Context, agentID string) error {
+	source := filepath.Join(workdir, "small-download-source.bin")
+	if err := os.WriteFile(source, []byte("bounded download control"), 0600); err != nil {
+		return err
+	}
+	started, err := client.StartDownload(ctx, &pb.TransferRequest{AgentId: agentID, Source: source, ChunkSize: 1024, TotalSize: -1})
+	if err != nil {
+		return err
+	}
+	final, err := waitTransfer(ctx, started.JobId)
+	if err != nil {
+		return err
+	}
+	return verifyFixture(source, final.Destination)
 }
 
 // runJob issues an RPC that queues a job, parses the returned job ID, and waits for it to complete.

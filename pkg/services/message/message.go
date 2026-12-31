@@ -30,6 +30,7 @@ import (
 	"math/rand"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	// 3rd Party
@@ -37,6 +38,8 @@ import (
 
 	// Merlin Message
 	"github.com/Ne0nd0g/merlin-message"
+	"github.com/Ne0nd0g/merlin-message/acceptance"
+	"github.com/Ne0nd0g/merlin-message/envelope"
 	"github.com/Ne0nd0g/merlin-message/jobs"
 
 	// Merlin
@@ -58,12 +61,23 @@ import (
 	"github.com/Ne0nd0g/merlin/v2/pkg/logging"
 	"github.com/Ne0nd0g/merlin/v2/pkg/services/agent"
 	"github.com/Ne0nd0g/merlin/v2/pkg/services/job"
+	transfers "github.com/Ne0nd0g/merlin/v2/pkg/services/transfer"
 )
+
+// collectionTurns rotates local ordinary jobs, local transfer phases and each
+// child route. State contains only indices, never retained payload bytes.
+var collectionTurns = struct {
+	sync.Mutex
+	next map[uuid.UUID]int
+}{next: make(map[uuid.UUID]int)}
 
 // Service is a structure with methods that execute the service functions for Agent messages
 type Service struct {
+	legacyAPI     bool
 	agentService  *agent.Service
 	jobService    *job.Service
+	working       *envelope.Reservation
+	budget        *envelope.Budget
 	listener      listeners.Listener
 	delegates     delegate.Repository
 	clientMsgRepo message.Repository
@@ -183,9 +197,11 @@ func (s *Service) Construct(msg messages.Base) (data []byte, err error) {
 // The raw data is decoded/decrypted by either Listener or Agent's secret key depending on if the Agent completed authentication.
 // Delegate messages are handled here. Once completed, this function checks for return messages that belong to the input
 // Agent and returns them along with any delegate messages.
-func (s *Service) Handle(id uuid.UUID, data []byte) (rdata []byte, err error) {
+func (s *Service) handle(id uuid.UUID, input *envelope.Buffer) (rdata *envelope.Buffer, err error) {
+	data := input.Data
+	defer input.Release()
 	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "ID", id, "Data Length", len(data))
-	defer slog.Log(context.Background(), logging.LevelTrace, "exiting from function", "Return Data Length", len(rdata), "error", err)
+	defer slog.Log(context.Background(), logging.LevelTrace, "exiting from function", "error", err)
 	//fmt.Printf("pkg/service/message.Handle(): entering into function with ID: %s, Data length %d\n", id, len(data))
 
 	a, err := s.agentService.Agent(id)
@@ -242,6 +258,26 @@ func (s *Service) Handle(id uuid.UUID, data []byte) (rdata []byte, err error) {
 		s.clientMsgRepo.Add(message.NewMessage(message.Note, fmt.Sprintf("Orphaned peer-to-peer agent %s detected due an empty payload, instructing agent to re-authenticate", id)))
 	}
 
+	if msg.ID != uuid.Nil && msg.ID != id {
+		return nil, fmt.Errorf("authenticated outer Agent mismatch")
+	}
+	if msg.FileBearing() {
+		if input.Reservation == nil || int64(len(data)) > envelope.MessageLimit {
+			return nil, fmt.Errorf("unaccounted file envelope")
+		}
+		for i := range msg.Delegates {
+			d := &msg.Delegates[i]
+			owned, ownErr := input.Reservation.Split(d.EncodedBytes())
+			if ownErr != nil {
+				msg.Release()
+				return nil, ownErr
+			}
+			d.Own(owned)
+		}
+	}
+	input.Release()
+	defer msg.Release()
+
 	// The "link refresh" command causes the parent Agent to send back an empty Base message for the child
 	// The parent can't construct a Base message for the child because it doesn't know the child Agent's configuration
 	// If the server already knows about the child Agent, then it isn't orphaned and will not trigger the orphaned logic above
@@ -275,7 +311,8 @@ func (s *Service) Handle(id uuid.UUID, data []byte) (rdata []byte, err error) {
 				key = a.Secret()
 			}
 		}
-		return s.listener.Construct(returnMessage, key)
+		payload, encodeErr := s.listener.Construct(returnMessage, key)
+		return &envelope.Buffer{Data: payload}, encodeErr
 	}
 
 	// Validate the agent exists
@@ -312,7 +349,7 @@ func (s *Service) Handle(id uuid.UUID, data []byte) (rdata []byte, err error) {
 			slog.Error(fmt.Sprintf("pkg/service/message.Handle(): %s", err))
 			return
 		}
-		err = s.jobService.Handler(agentJobs)
+		err = s.jobService.HandleAuthenticated(id, agentJobs)
 		if err != nil {
 			slog.Error(fmt.Sprintf("pkg/service/message.Handle(): %s", err))
 			return
@@ -415,17 +452,23 @@ func (s *Service) childDisconnect(id uuid.UUID) (payload string, err error) {
 // associated Listener configuration.
 func (s *Service) delegate(parent uuid.UUID, delegates []messages.Delegate) error {
 	//fmt.Printf("pkg/service/message.delegate(): entered into function with %d delegate messages\n", len(delegates))
-	for _, del := range delegates {
+	for i := range delegates {
+		del := delegates[i]
+		delegates[i] = messages.Delegate{}
+		defer func() { del.Release() }()
 		//fmt.Printf("Delegate message for agent: %s and listener: %s\n", delegate.Agent, delegate.Listener)
 
 		var lhService *Service
-		var rdata []byte
+		var rdata *envelope.Buffer
 		var err error
 		var bruteforced bool
 
 		// Get a new Listener Handler Service
 		lhService, err = NewMessageService(del.Listener)
 		if err != nil {
+			if del.FileBearing() {
+				return fmt.Errorf("file transfer listener unavailable")
+			}
 			if core.Verbose {
 				slog.Error(fmt.Sprintf("pkg/services/message.delegate(): %s", err))
 			}
@@ -460,7 +503,9 @@ func (s *Service) delegate(parent uuid.UUID, delegates []messages.Delegate) erro
 			}
 		} else {
 			// Send in the delegate message
-			rdata, err = lhService.Handle(del.Agent, del.Payload)
+			lhService.budget = s.budget
+			lhService.legacyAPI = s.legacyAPI
+			rdata, err = lhService.handleDelegate(&del)
 			if err != nil {
 				slog.Error(fmt.Sprintf("there was an error handling delegate message from %s: %s\n", del.Agent, err))
 				break
@@ -497,8 +542,14 @@ func (s *Service) delegate(parent uuid.UUID, delegates []messages.Delegate) erro
 
 		// Add encrypted/encoded return message Base structure (bytes) to the repository
 		//fmt.Printf("Storing return delegate message bytes(%d) for %s\n", len(rdata), delegate.Agent)
-		if len(rdata) > 0 {
-			s.delegates.Add(del.Agent, rdata)
+		if rdata != nil {
+			if rdata.File {
+				rdata.Release()
+				return fmt.Errorf("file response cannot enter authentication queue")
+			}
+			if len(rdata.Data) > 0 {
+				s.delegates.Add(del.Agent, rdata.Data)
+			}
 		}
 	}
 	//fmt.Printf("pkg/service/message.delegate(): returning nil\n")
@@ -507,7 +558,7 @@ func (s *Service) delegate(parent uuid.UUID, delegates []messages.Delegate) erro
 
 // getBase builds a return Base message for the Agent id, encodes/encrypts it, and returns it as bytes.
 // If there are any Jobs, they will be added to the Base message here
-func (s *Service) getBase(id uuid.UUID) (data []byte, err error) {
+func (s *Service) getBase(id uuid.UUID) (data *envelope.Buffer, err error) {
 	// Seed the visited set with the root Agent so the peer-to-peer link-graph walk
 	// cannot recurse forever on a cycle and crash the server (GHSA-j4v3-8vg5-7p7g).
 	return s.getBaseVisited(id, map[uuid.UUID]bool{id: true})
@@ -516,7 +567,13 @@ func (s *Service) getBase(id uuid.UUID) (data []byte, err error) {
 // getBaseVisited is the recursive core of getBase. seen holds the Agent IDs already
 // visited on the current walk of the peer-to-peer link graph so that a cyclic
 // parent/child link cannot drive unbounded recursion (GHSA-j4v3-8vg5-7p7g).
-func (s *Service) getBaseVisited(id uuid.UUID, seen map[uuid.UUID]bool) (data []byte, err error) {
+func (s *Service) getBaseVisited(id uuid.UUID, seen map[uuid.UUID]bool) (data *envelope.Buffer, err error) {
+	defer func() {
+		if s.working != nil {
+			s.working.Release()
+			s.working = nil
+		}
+	}()
 	//fmt.Printf("Getting Base messages for %s\n", id)
 	// Ensure the id is for a valid Agent
 	var a agents.Agent
@@ -535,15 +592,58 @@ func (s *Service) getBaseVisited(id uuid.UUID, seen map[uuid.UUID]bool) (data []
 		Delegates: nil,
 	}
 
-	// Get return jobs
-	var returnJobs []jobs.Job
-	returnJobs, err = s.jobService.Get(id)
+	// Select one group fairly. Ordinary output travels without file phases;
+	// one child branch is wrapped at a time, including its opaque descendants.
+	links, err := s.agentService.Links(id)
 	if err != nil {
-		err = fmt.Errorf("pkg/services/message.getBase(): %s", err)
-		return
+		return nil, err
+	}
+	collectionTurns.Lock()
+	start := collectionTurns.next[id] % (len(links) + 2)
+	collectionTurns.Unlock()
+	var returnJobs []jobs.Job
+	for n := 0; n < len(links)+2; n++ {
+		turn := (start + n) % (len(links) + 2)
+		switch turn {
+		case 0:
+			returnJobs, err = s.jobService.Get(id)
+		case 1:
+			if s.legacyAPI {
+				continue
+			}
+			if s.budget == nil {
+				s.budget = budgetFor(id)
+			}
+			s.working, err = s.budget.Try(envelope.RetainedLimit)
+			if err != nil {
+				err = nil
+				continue
+			}
+			returnJobs, err = transfers.NewService().Outbound(id)
+			if err != nil || len(returnJobs) == 0 {
+				s.working.Release()
+				s.working = nil
+			}
+		default:
+			returnMessage.Delegates, err = s.getDelegateVisited(id, links[turn-2], seen)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(returnJobs) > 0 || len(returnMessage.Delegates) > 0 {
+			collectionTurns.Lock()
+			collectionTurns.next[id] = (turn + 1) % (len(links) + 2)
+			collectionTurns.Unlock()
+			break
+		}
 	}
 
 	if len(returnJobs) > 0 {
+		for _, j := range returnJobs {
+			if transfer, ok := j.Payload.(jobs.Transfer); ok {
+				acceptance.Event("server-outbound-phase", int64(transfer.Phase), transfer.Offset)
+			}
+		}
 		returnMessage.Type = messages.JOBS
 
 		// Check for an unlink job
@@ -562,18 +662,11 @@ func (s *Service) getBaseVisited(id uuid.UUID, seen map[uuid.UUID]bool) (data []
 			}
 		}
 		returnMessage.Payload = returnJobs
-	} else if a.Authenticated() && !a.Alive() {
+	} else if len(returnMessage.Delegates) == 0 && a.Authenticated() && !a.Alive() {
 		// If the Agent is authenticated, has no return jobs, and is not alive return nothing
 		// Happens when child p2p agents are instructed to exit, but the server is still tracking the agent
 		// The Agent will NOT be alive, but still needs to send the exit message
 		return nil, nil
-	}
-
-	// Get delegate messages
-	returnMessage.Delegates, err = s.getDelegatesVisited(id, seen)
-	if err != nil {
-		// Do not return an error because it will cause the Parent Agent to quit functioning
-		slog.Error(fmt.Sprintf("pkg/services/message.getBase(): %s", err))
 	}
 
 	// Muted Agents that have nothing to say should not return an IDLE message
@@ -583,85 +676,37 @@ func (s *Service) getBaseVisited(id uuid.UUID, seen map[uuid.UUID]bool) (data []
 		return nil, nil
 	}
 
-	return s.Construct(returnMessage)
+	return s.constructOwned(returnMessage)
 }
 
-// getDelegatesVisited retrieves messages stored in the delegates repository for the
-// passed in Agent ID and walks its peer-to-peer children. seen holds the Agent IDs
-// already visited on the current walk so that a cycle in the peer-to-peer link graph
-// cannot drive unbounded recursion and crash the server (GHSA-j4v3-8vg5-7p7g). Callers
-// seed it with the root Agent ID; getBaseVisited is the entry point for a check-in.
-func (s *Service) getDelegatesVisited(id uuid.UUID, seen map[uuid.UUID]bool) ([]messages.Delegate, error) {
-	//fmt.Printf("Getting delegate messages for %s\n", id)
-	var delegates []messages.Delegate
-
-	// Unauthenticated agents shouldn't message delegates
-	if !s.agentService.Authenticated(id) {
-		//fmt.Printf("%s is not an authenticated agent, returning empty\n", id)
-		return delegates, nil
+// getDelegateVisited selects one stored authentication response or one current
+// child message. The visited set preserves the cycle guard across the full walk.
+func (s *Service) getDelegateVisited(parent, child uuid.UUID, seen map[uuid.UUID]bool) ([]messages.Delegate, error) {
+	if !s.agentService.Authenticated(parent) || seen[child] {
+		return nil, nil
 	}
-
-	// Get a list of child Agents
-	links, err := s.agentService.Links(id)
-	if err != nil {
-		return delegates, err
+	seen[child] = true
+	if payload := s.nextQueuedDelegate(child); len(payload) > 0 {
+		return []messages.Delegate{{Agent: child, Payload: payload}}, nil
 	}
-
-	// If there are any child Agents, get return messages
-	if len(links) > 0 {
-		// For each child Agent
-		for _, link := range links {
-			// Skip any child link already visited on this walk. Following it would
-			// mean the link graph contains a cycle, and recursing into it would grow
-			// the goroutine stack until the server crashes (GHSA-j4v3-8vg5-7p7g).
-			if seen[link] {
-				slog.Warn("skipping cyclic peer-to-peer agent link", "parent", id, "child", link)
-				continue
-			}
-			seen[link] = true
-			// Get messages from the Delegate repository
-			delegateMessages := s.delegates.Get(link)
-			// If any delegate messages were returned, add them to the list of return delegates
-			if len(delegateMessages) > 0 {
-				for _, msg := range delegateMessages {
-					d := messages.Delegate{
-						Agent:   link,
-						Payload: msg,
-					}
-					// Recursive Get
-					d.Delegates, err = s.getDelegatesVisited(link, seen)
-					if err != nil {
-						return delegates, err
-					}
-					delegates = append(delegates, d)
-				}
-			}
-			if s.agentService.Authenticated(link) {
-				// See if there are any Base messages (likely Jobs) for the delegate
-				var rdata []byte
-				rdata, err = s.getBaseVisited(link, seen)
-				if err != nil {
-					err = fmt.Errorf("pkg/services/message/getDelegate(): %s", err)
-					return delegates, err
-				}
-				// If there is an error, continue on. Happen when an Agent isn't authenticated and getBase can't find the Agent
-				if len(rdata) > 0 {
-					// Build the Delegate message
-					d := messages.Delegate{
-						Agent:   link,
-						Payload: rdata,
-					}
-					delegates = append(delegates, d)
-				}
-			}
-		}
+	if !s.agentService.Authenticated(child) {
+		return nil, nil
 	}
-	return delegates, nil
+	payload, err := s.getBaseVisited(child, seen)
+	if err != nil || payload == nil || len(payload.Data) == 0 {
+		return nil, err
+	}
+	if payload.File {
+		acceptance.Event("server-child-envelope", int64(len(payload.Data)), 0)
+	}
+	d := messages.Delegate{Agent: child, Payload: payload.Data, FileTransfer: payload.File}
+	d.Own(payload.Reservation)
+	return []messages.Delegate{d}, nil
 }
 
 // bruteForceListener iterates through all available listeners and tries to use it to decode/decrypt the message.
 // Used as a recovery mechanism when the Server receives messages it doesn't have a Listener for to ensure Agents aren't lost
-func bruteForceListener(id uuid.UUID, payload []byte) (lhService *Service, rdata []byte, err error) {
+func bruteForceListener(id uuid.UUID, payload []byte) (lhService *Service, rdata *envelope.Buffer, err error) {
 	// Check the TCP Listener's Repository
 	tcpRepo := withTCPMemoryListenerRepository()
 	tcpListeners := tcpRepo.Listeners()
@@ -672,7 +717,7 @@ func bruteForceListener(id uuid.UUID, payload []byte) (lhService *Service, rdata
 				slog.Error(fmt.Sprintf("pkg/services/message.bruteForceListener(): %s", err))
 				break
 			}
-			rdata, err = lhService.Handle(id, payload)
+			rdata, err = lhService.handle(id, &envelope.Buffer{Data: payload})
 			if err == nil {
 				// Found a listener that didn't error out handling message
 				return
@@ -690,7 +735,7 @@ func bruteForceListener(id uuid.UUID, payload []byte) (lhService *Service, rdata
 				slog.Error(fmt.Sprintf("pkg/services/message.bruteForceListener(): %s", err))
 				break
 			}
-			rdata, err = lhService.Handle(id, payload)
+			rdata, err = lhService.handle(id, &envelope.Buffer{Data: payload})
 			if err == nil {
 				// Found a listener that didn't error out handling message
 				return
@@ -708,7 +753,7 @@ func bruteForceListener(id uuid.UUID, payload []byte) (lhService *Service, rdata
 				slog.Error(fmt.Sprintf("pkg/services/message.bruteForceListener(): %s", err))
 				break
 			}
-			rdata, err = lhService.Handle(id, payload)
+			rdata, err = lhService.handle(id, &envelope.Buffer{Data: payload})
 			if err == nil {
 				// Found a listener that didn't error out handling message
 				return
@@ -726,7 +771,7 @@ func bruteForceListener(id uuid.UUID, payload []byte) (lhService *Service, rdata
 				slog.Error(fmt.Sprintf("pkg/services/message.bruteForceListener(): %s", err))
 				break
 			}
-			rdata, err = lhService.Handle(id, payload)
+			rdata, err = lhService.handle(id, &envelope.Buffer{Data: payload})
 			if err == nil {
 				// Found a listener that didn't error out handling message
 				return

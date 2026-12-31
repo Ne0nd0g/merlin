@@ -23,10 +23,7 @@ package job
 
 import (
 	// Standard
-	"encoding/base64"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +43,7 @@ import (
 	"github.com/Ne0nd0g/merlin/v2/pkg/jobs/memory"
 	"github.com/Ne0nd0g/merlin/v2/pkg/modules/socks"
 	"github.com/Ne0nd0g/merlin/v2/pkg/services/agent"
+	transfers "github.com/Ne0nd0g/merlin/v2/pkg/services/transfer"
 )
 
 // Service holds references to repositories to manage Job objects
@@ -90,12 +88,7 @@ func (s *Service) Add(agentID uuid.UUID, jobType string, jobArgs []string) (stri
 			Command: "agentInfo",
 		}
 	case "download":
-		job.Type = jobs.FILETRANSFER
-		p := jobs.FileTransfer{
-			FileLocation: jobArgs[0],
-			IsDownload:   false,
-		}
-		job.Payload = p
+		return "", fmt.Errorf("file transfer upgrade required: use the bounded transfer RPCs")
 	case "cd":
 		job.Type = jobs.NATIVE
 		p := jobs.Command{
@@ -412,13 +405,7 @@ func (s *Service) Add(agentID uuid.UUID, jobType string, jobArgs []string) (stri
 		}
 		job.Payload = p
 	case "upload":
-		job.Type = jobs.FILETRANSFER
-		p := jobs.FileTransfer{
-			FileLocation: jobArgs[1],
-			FileBlob:     jobArgs[0],
-			IsDownload:   true,
-		}
-		job.Payload = p
+		return "", fmt.Errorf("file transfer upgrade required: use the bounded transfer RPCs")
 	case "uptime":
 		job.Type = jobs.MODULE
 		p := jobs.Command{
@@ -467,6 +454,9 @@ func (s *Service) AddJobChannel(agentID uuid.UUID, job *jobs.Job, jobArgs []stri
 // A server-side job tracking structure is also added to track job status.
 // The job is also added to the server-side agent log file
 func (s *Service) buildJob(agentID uuid.UUID, job *jobs.Job, jobArgs []string) error {
+	if job.Type == jobs.FILETRANSFER {
+		return fmt.Errorf("file transfer upgrade required: use the typed transfer service")
+	}
 	a, err := s.agentService.Agent(agentID)
 
 	if err != nil {
@@ -504,28 +494,6 @@ func (s *Service) buildJob(agentID uuid.UUID, job *jobs.Job, jobArgs []string) e
 			command = strings.TrimSpace(fmt.Sprintf("%s %s", cmd.Command, args))
 		} else {
 			command = strings.TrimSpace(fmt.Sprintf("run %s %s", cmd.Command, args))
-		}
-	case jobs.FILETRANSFER:
-		cmd := job.Payload.(jobs.FileTransfer)
-		if cmd.IsDownload {
-			// Upload to agent (the server is uploading a file that the agent is downloading the file from the server)
-			if len(jobArgs) > 2 {
-				msg := fmt.Sprintf(
-					"Uploading file from server at %s of size %s bytes and SHA-256: %x to agent at %s",
-					jobArgs[0],
-					jobArgs[3],
-					jobArgs[2],
-					jobArgs[1],
-				)
-				a.Log(msg)
-				command = fmt.Sprintf("upload %s %s", jobArgs[0], jobArgs[1])
-			}
-		} else {
-			// Download from agent (the server is download a file to the agent is uploading a file to the server)
-			if len(jobArgs) > 0 {
-				command = fmt.Sprintf("download %s", jobArgs[0])
-				a.Log(fmt.Sprintf("Downloading file from agent at %s\n", jobArgs[0]))
-			}
 		}
 	case jobs.SHELLCODE:
 		cmd := job.Payload.(jobs.Shellcode)
@@ -593,74 +561,14 @@ func (s *Service) checkJob(job jobs.Job) error {
 
 // Clear removes any jobs in the queue that have been created, but NOT sent to the agent
 func (s *Service) Clear(agentID uuid.UUID) error {
+	transfers.NewService().ClearQueued(agentID)
 	return s.jobRepo.Clear(agentID)
 }
 
 // ClearAll removes all unsent jobs across all agents
 func (s *Service) ClearAll() error {
+	transfers.NewService().ClearQueued(uuid.Nil)
 	return s.jobRepo.ClearAll()
-}
-
-// fileTransfer handles file upload/download operations
-func (s *Service) fileTransfer(agentID uuid.UUID, p jobs.FileTransfer) error {
-	// Check to make sure it is a known agent
-	if !s.agentService.Exist(agentID) {
-		return fmt.Errorf("%s is not a valid agent", agentID)
-	}
-
-	if p.IsDownload {
-		current, err := os.Getwd()
-		if err != nil {
-			return fmt.Errorf("there was an error getting the current working directory: %s", err)
-		}
-		agentsDir := filepath.Join(current, "data", "agents")
-		_, f := filepath.Split(p.FileLocation) // We don't need the directory part for anything
-		if _, errD := os.Stat(agentsDir); os.IsNotExist(errD) {
-			errorMessage := fmt.Errorf("there was an error locating the agent's directory:\r\n%s", errD.Error())
-			err = s.agentService.Log(agentID, errorMessage.Error())
-			if err != nil {
-				return fmt.Errorf("there were to errors:\n\t%s\n\t%s", errorMessage, err)
-			}
-			return errorMessage
-		}
-		userMessage := message.NewMessage(message.Success, fmt.Sprintf("Results for %s at %s", agentID, time.Now().UTC().Format(time.RFC3339)))
-		s.messageRepo.Add(userMessage)
-		downloadBlob, downloadBlobErr := base64.StdEncoding.DecodeString(p.FileBlob)
-
-		if downloadBlobErr != nil {
-			errorMessage := fmt.Errorf("there was an error decoding the fileBlob:\r\n%s", downloadBlobErr.Error())
-			err = s.agentService.Log(agentID, errorMessage.Error())
-			if err != nil {
-				return fmt.Errorf("there were to errors:\n\t%s\n\t%s", errorMessage, err)
-			}
-			return errorMessage
-		}
-		downloadFile := filepath.Join(agentsDir, agentID.String(), f)
-		writingErr := os.WriteFile(downloadFile, downloadBlob, 0600)
-		if writingErr != nil {
-			errorMessage := fmt.Errorf("there was an error writing to -> %s:\r\n%s", p.FileLocation, writingErr.Error())
-			err = s.agentService.Log(agentID, errorMessage.Error())
-			if err != nil {
-				return fmt.Errorf("there were to errors:\n\t%s\n\t%s", errorMessage, err)
-			}
-			return errorMessage
-		}
-		successMessage := fmt.Sprintf("Successfully downloaded file %s with a size of %d bytes from agent %s to %s",
-			p.FileLocation,
-			len(downloadBlob),
-			agentID.String(),
-			downloadFile)
-
-		userMessage = message.NewMessage(message.Success, successMessage)
-		s.messageRepo.Add(userMessage)
-
-		err = s.agentService.Log(agentID, successMessage)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // Get returns a list of jobs that need to be sent to the agent
@@ -849,14 +757,11 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 				userMessage := message.NewMessage(message.Note, msg)
 				s.messageRepo.Add(userMessage)
 			case jobs.FILETRANSFER:
-				transfer, ok := job.Payload.(jobs.FileTransfer)
+				_, ok := job.Payload.(jobs.FileTransfer)
 				if !ok {
 					return fmt.Errorf("pkg/services/job.Handler(): expected a jobs.FileTransfer payload for job %s, received %T", job.ID, job.Payload)
 				}
-				err = s.fileTransfer(job.AgentID, transfer)
-				if err != nil {
-					return err
-				}
+				return fmt.Errorf("file transfer upgrade required: legacy file payload rejected")
 			case jobs.SOCKS:
 				// Send to SOCKS client
 				socks.In(job)
@@ -899,4 +804,23 @@ func (s *Service) socksJobs() {
 			s.messageRepo.Add(msg)
 		}
 	}
+}
+
+// HandleAuthenticated binds transfer phases and capability reports to the outer
+// authenticated Agent. Ordinary job verification is otherwise unchanged.
+func (s *Service) HandleAuthenticated(origin uuid.UUID, incoming []jobs.Job) error {
+	ordinary := make([]jobs.Job, 0, len(incoming))
+	for _, incomingJob := range incoming {
+		if incomingJob.Type == jobs.TRANSFER {
+			if err := transfers.NewService().Handle(origin, incomingJob); err != nil {
+				return err
+			}
+		} else {
+			if incomingJob.Type == jobs.AGENTINFO && incomingJob.AgentID != origin {
+				return fmt.Errorf("agent information binding mismatch")
+			}
+			ordinary = append(ordinary, incomingJob)
+		}
+	}
+	return s.Handler(ordinary)
 }

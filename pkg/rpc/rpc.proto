@@ -10,6 +10,16 @@ service Merlin {
   rpc Register(google.protobuf.Empty) returns (ID) {}
   rpc Listen(ID) returns (stream Message) {}
 
+  // Bounded standalone transfers. Legacy Upload/Download are retained only for
+  // authenticated upgrade-required rejection at the transport header boundary.
+  rpc TransferCapabilities(google.protobuf.Empty) returns (TransferSupport) {}
+  rpc BeginUpload(TransferRequest) returns (TransferStatus) {}
+  rpc UploadContent(stream TransferContent) returns (TransferStatus) {}
+  rpc StartDownload(TransferRequest) returns (TransferStatus) {}
+  rpc GetTransfer(ID) returns (TransferStatus) {}
+  rpc ListTransfers(ID) returns (TransferList) {}
+  rpc CancelTransfer(ID) returns (TransferStatus) {}
+
   // Agent Commands
   rpc Any(AgentCMD) returns (Message) {}
   rpc CD(AgentCMD) returns (Message) {}
@@ -270,4 +280,59 @@ message ModuleRun{
 message Login{
   string username = 1;
   string password = 2;
+}
+
+// TransferSupport describes the effective raw-byte geometry before admission.
+message TransferSupport {
+  string protocol = 1;
+  int64 default_chunk_size = 2;
+  int64 min_chunk_size = 3;
+  int64 max_chunk_size = 4;
+}
+
+// TransferRequest carries metadata only; file bytes never enter AgentCMD.
+message TransferRequest {
+  string agent_id = 1;
+  string source = 2;
+  string destination = 3;
+  int64 chunk_size = 4;
+  int64 total_size = 5;
+}
+
+// TransferContent carries one bounded upload staging chunk or its final digest.
+// The first frame identifies an admitted job. Clients wait for a staging grant
+// in TransferStatus before starting the stream. EOF without finish fails staging.
+message TransferContent {
+  string job_id = 1;
+  int64 offset = 2;
+  bytes data = 3;
+  bool finish = 4;
+  bytes digest = 5;
+  bool begin = 6;
+  int64 total_size = 7;
+}
+
+// TransferStatus separates receiver-confirmed delivery from CLI staging.
+message TransferStatus {
+  string job_id = 1;
+  string transfer_id = 2;
+  string agent_id = 3;
+  string direction = 4;
+  string source = 5;
+  string destination = 6;
+  string state = 7;
+  int64 chunk_size = 8;
+  int64 total_bytes = 9;
+  int64 confirmed_bytes = 10;
+  int64 total_chunks = 11;
+  int64 confirmed_chunks = 12;
+  string last_confirmation = 13;
+  string error = 14;
+  string cleanup_error = 15;
+  int64 staged_bytes = 16;
+  bool staging_granted = 17;
+}
+
+message TransferList {
+  repeated TransferStatus transfers = 1;
 }

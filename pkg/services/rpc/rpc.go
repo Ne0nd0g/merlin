@@ -30,13 +30,16 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	transfers "github.com/Ne0nd0g/merlin/v2/pkg/services/transfer"
 	"log"
 	"log/slog"
 	"math/big"
 	"net"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -109,6 +112,7 @@ func NewRPCService(password string, secure bool, tlsCert, tlsKey, tlsCA string) 
 			rpcServer: newServer(),
 			password:  password,
 		}
+		transfers.NewService().SetRouteCheck(service.rpcServer.checkTransferRoute)
 		var err error
 		service.tlsConfig, err = getTLSConfig(secure, tlsKey, tlsCert, tlsCA)
 		if err != nil {
@@ -343,6 +347,8 @@ func (s *Service) Run(addr string) error {
 
 	// Create a new gRPC server
 	var opts []grpc.ServerOption
+	opts = append(opts, grpc.InTapHandle(s.transferTap))
+	opts = append(opts, grpc.StatsHandler(&transferConnections{}))
 	opts = append(opts, grpc.UnaryInterceptor(s.authentication))
 	opts = append(opts, grpc.StreamInterceptor(s.authenticationStream))
 	opts = append(opts, grpc.Creds(credentials.NewTLS(s.tlsConfig)))
@@ -352,6 +358,22 @@ func (s *Service) Run(addr string) error {
 	pb.RegisterMerlinServer(grpcServer, s.rpcServer)
 
 	go s.rpcServer.ListenForClientMessages()
+
+	shutdown, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() { <-shutdown.Done(); grpcServer.Stop() }()
+	defer func() {
+		done := make(chan error, 1)
+		go func() { done <- transfers.NewService().Shutdown() }()
+		select {
+		case cleanupErr := <-done:
+			if cleanupErr != nil {
+				slog.Error("file transfer shutdown cleanup", "error", cleanupErr)
+			}
+		case <-time.After(5 * time.Second):
+			slog.Error("file transfer shutdown cleanup remains unconfirmed")
+		}
+	}()
 
 	// Start the gRPC server
 	log.Printf("Starting gRPC server on %s", addr)
