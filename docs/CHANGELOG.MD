@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Upgrade gRPC to v1.86.0 to address [GHSA-c8wq-grc8-qgrw](https://github.com/grpc/grpc-go/security/advisories/GHSA-c8wq-grc8-qgrw) in the file-transfer compatibility tap.
 - Prevent a concurrent Agent-map read/write crash when Agent check-ins overlap repository lookups.
 - End-to-end regression tests now resolve released Agent dependencies without a sibling checkout, removing stale vulnerable test dependencies.
 - Return decoded bytes from the `base64-byte` listener transform so native agent messages can pass through this configured encoding.
