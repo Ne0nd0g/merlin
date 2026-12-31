@@ -581,7 +581,7 @@ func agentSupportsTransfers(path string) (bool, error) {
 		}
 		return major > 1 || (major == 1 && minor >= 5), nil
 	}
-	return false, fmt.Errorf("Agent build metadata has no merlin-message dependency")
+	return false, fmt.Errorf("agent build metadata has no merlin-message dependency")
 }
 
 // legacyAgentTransferTest requires the old Agent to be rejected before either
