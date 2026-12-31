@@ -5,6 +5,8 @@ github.com/Binject/go-donut v0.0.0-20220908180326-fcdcc35d591c h1:cFMQKxryHZ3Sdd
 github.com/Binject/go-donut v0.0.0-20220908180326-fcdcc35d591c/go.mod h1:dc3mUnr4KTKcFKVq7BVbHGF0xAHrIyooQ+VTO7/bIZw=
 github.com/Ne0nd0g/merlin-message v1.4.0 h1:vva3J89ZoMv28LqZm5pHIWGH9IEpp0fXLGkG7EI8w0w=
 github.com/Ne0nd0g/merlin-message v1.4.0/go.mod h1:lGsAP7uYbC0AOmlVyi+ZtiAS1N57lqqqppgVRFvNgmA=
+github.com/Ne0nd0g/merlin-message v1.5.0 h1:P+574SqAGi/Yh1iNsl9NsaI53nUjO8qgl7Odw/tZCuU=
+github.com/Ne0nd0g/merlin-message v1.5.0/go.mod h1:bIpzjwsc4hoy0TyIYOY4DlHbIcU+AwkVQp/MVBdj2tU=
 github.com/akamensky/argparse v1.3.0/go.mod h1:S5kwC7IuDcEr5VeXtGPRVZ5o/FdhcMlQz4IZQuw64xA=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
