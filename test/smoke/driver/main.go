@@ -6,7 +6,8 @@
 //   - transports exercised: HTTP, H2C (clear-text) and HTTPS, HTTP2, HTTP3 (TLS; self-signed
 //     cert generated here, agent dials with -secure=false so it skips verification).
 //   - on the clear-text HTTP transport it also checks two initial URL paths and a live URL
-//     update, then runs upload + download jobs; the upload is content-verified.
+//     update, then checks upload and download: content for a compatible Agent, or
+//     upgrade-required rejection for an older Agent.
 //
 // Exit code 0 means every transport passed; non-zero means at least one failed.
 package main
@@ -19,6 +20,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"debug/buildinfo"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -29,14 +31,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	pb "github.com/Ne0nd0g/merlin/v2/pkg/rpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -402,10 +407,18 @@ func runTransport(t transport, certPath, keyPath string) error {
 	// Keep the small direct-RPC controls in the ordinary smoke path.
 
 	if t.name == "HTTP" {
-		if err = uploadTest(ctx, agentID); err != nil {
-			return err
+		supportsTransfers, supportErr := agentSupportsTransfers(agentBin)
+		if supportErr != nil {
+			return supportErr
 		}
-		if err = downloadTest(ctx, agentID); err != nil {
+		if supportsTransfers {
+			if err = uploadTest(ctx, agentID); err != nil {
+				return err
+			}
+			if err = downloadTest(ctx, agentID); err != nil {
+				return err
+			}
+		} else if err = legacyAgentTransferTest(ctx, agentID); err != nil {
 			return err
 		}
 		if err = pwdOnPath(ctx, t, "/two"); err != nil {
@@ -542,6 +555,54 @@ func pwdOnPath(ctx context.Context, t transport, path string) error {
 	return runJob(ctx, "pwd on "+path, agentID, func() (*pb.Message, error) {
 		return client.PWD(ctx, &pb.ID{Id: agentID})
 	})
+}
+
+// agentSupportsTransfers reads the built Agent's pinned wire module so the
+// ordinary smoke can check the expected result for either release generation.
+// A newer module is not proof of support: its positive transfer still has to pass.
+func agentSupportsTransfers(path string) (bool, error) {
+	info, err := buildinfo.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("read Agent build metadata: %w", err)
+	}
+	for _, dependency := range info.Deps {
+		if dependency.Path != "github.com/Ne0nd0g/merlin-message" {
+			continue
+		}
+		version := strings.TrimPrefix(dependency.Version, "v")
+		parts := strings.Split(version, ".")
+		if len(parts) != 3 || strings.ContainsAny(parts[2], "-+") {
+			return false, fmt.Errorf("unrecognized Agent message module version %q", dependency.Version)
+		}
+		major, majorErr := strconv.Atoi(parts[0])
+		minor, minorErr := strconv.Atoi(parts[1])
+		if majorErr != nil || minorErr != nil {
+			return false, fmt.Errorf("unrecognized Agent message module version %q", dependency.Version)
+		}
+		return major > 1 || (major == 1 && minor >= 5), nil
+	}
+	return false, fmt.Errorf("Agent build metadata has no merlin-message dependency")
+}
+
+// legacyAgentTransferTest requires the old Agent to be rejected before either
+// transfer starts, while the surrounding smoke still checks ordinary jobs.
+func legacyAgentTransferTest(ctx context.Context, agentID string) error {
+	if err := uploadTest(ctx, agentID); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "upgrade required") {
+		return fmt.Errorf("old Agent upload should require upgrade, got %v", err)
+	}
+	if err := downloadTest(ctx, agentID); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "upgrade required") {
+		return fmt.Errorf("old Agent download should require upgrade, got %v", err)
+	}
+	for _, path := range []string{
+		filepath.Join(workdir, "small-upload-destination.bin"),
+		filepath.Join(workdir, "data", "agents", agentID, "small-download-source.bin"),
+	} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("old Agent transfer created destination %q: %v", path, err)
+		}
+	}
+	step("old Agent upload and download rejected before destination mutation")
+	return nil
 }
 
 // uploadTest sends known content to a local destination path and verifies the agent wrote it.
