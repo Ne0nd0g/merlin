@@ -171,6 +171,9 @@ func (s *Service) Construct(msg messages.Base) (data []byte, err error) {
 
 	// Add padding here since we already have an agent service to get the needed information
 	padding := a.Padding()
+	if err := agent.ValidatePadding(padding); err != nil {
+		return nil, err
+	}
 
 	if padding > 0 {
 		padding = rand.Intn(padding) // #nosec G404 the random number is not used for secrets
@@ -216,22 +219,17 @@ func (s *Service) handle(id uuid.UUID, input *envelope.Buffer) (rdata *envelope.
 		key = a.Secret()
 	}
 
-	// If the Agent exists, and it's Listener ID is empty, set it
-	if err == nil {
-		//if agent.Listener() == uuid.Nil
-		if a.Listener() != s.listener.ID() {
-			err = s.agentService.UpdateListener(id, s.listener.ID())
-			if err != nil {
-				err = fmt.Errorf("pkg/service/message.Handle(): %s", err)
-				return
-			}
-		}
-	}
-
 	var msg messages.Base
+	decoded := false
 	if len(data) > 0 {
 		msg, err = s.listener.Deconstruct(data, key)
+		decoded = err == nil
 		if err != nil {
+			// Decode failure proves no authority to reset an existing identity.
+			// An operator can remove a stale callback to authorize fresh enrollment.
+			if a.Authenticated() || len(a.Secret()) != 0 {
+				return nil, fmt.Errorf("message authentication failed")
+			}
 			slog.Warn("there was an error deconstructing the message", "error", err, "agent", id)
 			//logging.Message("debug", fmt.Sprintf("pkg/services/message.Handle(): there was an error deconstructing the message for agent %s: %s", id, err))
 			// If there is an orphaned agent, we can try to send back a message to re-accomplish authentication
@@ -242,15 +240,6 @@ func (s *Service) handle(id uuid.UUID, input *envelope.Buffer) (rdata *envelope.
 			// Unable to deconstruct because this listener's transforms don't match what the Agent used
 			s.clientMsgRepo.Add(message.NewMessage(message.Warn, fmt.Sprintf("Ensure listener %s is configured the exact same way as the agent. If not create a new listener with the correct configuration and try again.", s.listener.ID())))
 			msg.ID = id
-			// If the agent previously authenticated, connected to a different server, and then connected back to this one, it will need to re-authenticate
-			if s.agentService.Exist(id) && s.agentService.Authenticated(id) {
-				//fmt.Println("Orphaned, exists, and authenticated, resetting authentication")
-				key = nil
-				err = s.agentService.ResetAuthentication(id)
-				if err != nil {
-					s.clientMsgRepo.Add(message.NewErrorMessage(fmt.Errorf("there was an error resetting the authentication status for orphaned agent %s: %s", id, err)))
-				}
-			}
 		}
 	} else if !a.Authenticated() {
 		msg.ID = id
@@ -260,6 +249,13 @@ func (s *Service) handle(id uuid.UUID, input *envelope.Buffer) (rdata *envelope.
 
 	if msg.ID != uuid.Nil && msg.ID != id {
 		return nil, fmt.Errorf("authenticated outer Agent mismatch")
+	}
+	// Listener association follows successful message authentication, never a
+	// malformed recovery request or an empty route refresh.
+	if decoded && s.agentService.Exist(id) && a.Listener() != s.listener.ID() {
+		if err = s.agentService.UpdateListener(id, s.listener.ID()); err != nil {
+			return nil, err
+		}
 	}
 	if msg.FileBearing() {
 		if input.Reservation == nil || int64(len(data)) > envelope.MessageLimit {
@@ -456,6 +452,14 @@ func (s *Service) delegate(parent uuid.UUID, delegates []messages.Delegate) erro
 		del := delegates[i]
 		delegates[i] = messages.Delegate{}
 		defer func() { del.Release() }()
+		// An empty refresh carries no child identity proof. Only an existing
+		// operator-approved or child-authenticated route may use that shortcut.
+		if len(del.Payload) == 0 {
+			linked, err := s.agentService.Linked(parent, del.Agent)
+			if err != nil || !linked {
+				return fmt.Errorf("empty delegate requires an existing callback relationship")
+			}
+		}
 		//fmt.Printf("Delegate message for agent: %s and listener: %s\n", delegate.Agent, delegate.Listener)
 
 		var lhService *Service

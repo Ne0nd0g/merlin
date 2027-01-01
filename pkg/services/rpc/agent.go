@@ -50,21 +50,14 @@ import (
 // in.Arguments[0] = command to execute (e.g., connect, download)
 // in.Arguments[1:] = arguments to pass to the command
 func (s *Server) Any(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
-	if len(in.Arguments) > 0 && (in.Arguments[0] == "upload" || in.Arguments[0] == "download") {
+	if in == nil || len(in.Arguments) == 0 || strings.TrimSpace(in.Arguments[0]) == "" {
+		return nil, fmt.Errorf("the Any RPC call requires a command")
+	}
+	if strings.EqualFold(in.Arguments[0], "upload") || strings.EqualFold(in.Arguments[0], "download") {
 		return nil, transferUpgradeRequired()
 	}
 	slog.Log(context.Background(), logging.LevelTrace, "entering Any", "agent", in.ID)
-	// Validate that an argument was provided
-	if len(in.Arguments) < 1 {
-		err = fmt.Errorf("the Any RPC call requires an argument, have (%d): %s", len(in.Arguments), in.Arguments)
-		slog.Error(err.Error())
-		return
-	}
-	var args []string
-	if len(in.Arguments) > 1 {
-		args = in.Arguments[1:]
-	}
-	return addJob(in.ID, in.Arguments[1], args)
+	return addJob(in.ID, in.Arguments[0], in.Arguments[1:])
 }
 
 // CD is used to change the agent's current working directory
@@ -765,6 +758,9 @@ func (s *Server) Touch(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, e
 // UnlinkAgent instructs the parent Agent to close, or unlink, the connection with the child Agent
 // in.Arguments[0] = the child Agent's UUID
 func (s *Server) UnlinkAgent(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, err error) {
+	if in == nil || len(in.Arguments) == 0 {
+		return nil, fmt.Errorf("the UnlinkAgent RPC call requires a child callback ID")
+	}
 	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "context", ctx, "in", in)
 	// Parse the UUID from the request
 	agentID, err := uuid.Parse(in.ID)

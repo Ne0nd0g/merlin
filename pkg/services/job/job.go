@@ -38,7 +38,6 @@ import (
 	// Internal
 	"github.com/Ne0nd0g/merlin/v2/pkg/client/message"
 	memoryMessage "github.com/Ne0nd0g/merlin/v2/pkg/client/message/memory"
-	"github.com/Ne0nd0g/merlin/v2/pkg/core"
 	infoJobs "github.com/Ne0nd0g/merlin/v2/pkg/jobs"
 	"github.com/Ne0nd0g/merlin/v2/pkg/jobs/memory"
 	"github.com/Ne0nd0g/merlin/v2/pkg/modules/socks"
@@ -277,6 +276,16 @@ func (s *Service) Add(agentID uuid.UUID, jobType string, jobArgs []string) (stri
 			Args:    jobArgs,
 		}
 	case "padding":
+		if len(jobArgs) != 1 {
+			return "", fmt.Errorf("padding requires one maximum-size argument")
+		}
+		padding, err := strconv.Atoi(jobArgs[0])
+		if err != nil {
+			return "", fmt.Errorf("padding must be an integer")
+		}
+		if err = agent.ValidatePadding(padding); err != nil {
+			return "", err
+		}
 		job.Type = jobs.CONTROL
 		p := jobs.Command{
 			Command: jobType,
@@ -548,8 +557,11 @@ func (s *Service) checkJob(job jobs.Job) error {
 		return fmt.Errorf("pkg/services/job.checkJob: %s", err)
 	}
 
+	if job.AgentID != j.AgentID() {
+		return fmt.Errorf("job %s callback binding mismatch", job.ID)
+	}
 	if job.Token != j.Token() {
-		return fmt.Errorf("job %s for agent %s did not contain the correct token. Expected: %s, Got: %s", job.ID, job.AgentID, j.Token(), job.Token)
+		return fmt.Errorf("job %s did not contain the correct token", job.ID)
 	}
 	if j.Status() == infoJobs.COMPLETE {
 		return fmt.Errorf("job %s for agent %s was previously completed on %s", job.ID, job.AgentID, j.Completed())
@@ -715,14 +727,7 @@ func (s *Service) Handler(agentJobs []jobs.Job) error {
 			err = s.checkJob(job)
 			verifiedResult := err == nil && jobInfo.AgentID() == job.AgentID
 			if err != nil {
-
-				// Agent will send back error messages that are not the result of a job
-				if job.Type != jobs.RESULT {
-					return err
-				}
-				if core.Debug {
-					fmt.Printf("Received %s message without job token: %s\n", job.Type, err)
-				}
+				return err
 			}
 			switch job.Type {
 			case jobs.RESULT:
@@ -817,19 +822,19 @@ func (s *Service) socksJobs() {
 	}
 }
 
-// HandleAuthenticated binds transfer phases and capability reports to the outer
-// authenticated Agent. Ordinary job verification is otherwise unchanged.
+// HandleAuthenticated binds every inner job identity to the authenticated
+// callback before ordinary validation or transfer processing can have effects.
 func (s *Service) HandleAuthenticated(origin uuid.UUID, incoming []jobs.Job) error {
 	ordinary := make([]jobs.Job, 0, len(incoming))
 	for _, incomingJob := range incoming {
+		if incomingJob.AgentID != origin {
+			return fmt.Errorf("authenticated job callback binding mismatch")
+		}
 		if incomingJob.Type == jobs.TRANSFER {
 			if err := transfers.NewService().Handle(origin, incomingJob); err != nil {
 				return err
 			}
 		} else {
-			if incomingJob.Type == jobs.AGENTINFO && incomingJob.AgentID != origin {
-				return fmt.Errorf("agent information binding mismatch")
-			}
 			ordinary = append(ordinary, incomingJob)
 		}
 	}

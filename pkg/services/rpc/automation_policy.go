@@ -145,11 +145,10 @@ func (s *Server) authorizeRPC(p automationPrincipal, method string, request any)
 	if method == "ClearJobsCreated" && len(p.callbacks) != 0 {
 		return automationDenied()
 	}
+	// Creation assigns a new identity; an existing-listener bound cannot
+	// authorize that identity before the mutation.
 	if method == "CreateListener" && len(p.listeners) != 0 {
-		input, ok := request.(*pb.Options)
-		if !ok || !p.listener(input.Options["ID"]) {
-			return automationDenied()
-		}
+		return automationDenied()
 	}
 	if method == "CancelTransfer" {
 		input, ok := request.(*pb.ID)
@@ -169,6 +168,23 @@ func (s *Server) authorizeRPC(p automationPrincipal, method string, request any)
 			}
 		} else if !p.callback(input.ID) {
 			return automationDenied()
+		}
+		// Relationship mutations affect both callbacks, even though the RPC
+		// carries the child identity in its command arguments.
+		if method == "LinkAgent" && len(input.Arguments) > 0 && strings.EqualFold(input.Arguments[0], "add") {
+			if len(input.Arguments) < 2 || !p.callback(input.Arguments[1]) {
+				return automationDenied()
+			}
+		}
+		if method == "UnlinkAgent" && (len(input.Arguments) == 0 || !p.callback(input.Arguments[0])) {
+			return automationDenied()
+		}
+		// Any and CMD can queue the same server-side unlink operation. Check
+		// its child before the task loses the requesting principal's identity.
+		if (method == "Any" || method == "CMD") && len(input.Arguments) > 0 && strings.EqualFold(input.Arguments[0], "unlink") {
+			if len(input.Arguments) < 2 || !p.callback(input.Arguments[1]) {
+				return automationDenied()
+			}
 		}
 	case *pb.Group:
 		if !p.callback(input.AgentID) {

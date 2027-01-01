@@ -25,6 +25,7 @@ import (
 	"sort"
 
 	pb "github.com/Ne0nd0g/merlin/v2/pkg/rpc"
+	"github.com/Ne0nd0g/merlin/v2/pkg/services/job"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -117,6 +118,9 @@ func (s *Server) GetJobResult(ctx context.Context, in *pb.JobResultRequest) (*pb
 	p := principalFromContext(ctx)
 	if !p.has("job_results.read") {
 		return nil, automationDenied()
+	}
+	if err := job.ValidateResultChannel(in.Channel); err != nil {
+		return nil, err
 	}
 	if owner, exists := s.jobService.ResultAgentID(in.JobId); exists && !p.callback(owner) {
 		return &pb.JobResultChunk{JobId: in.JobId, Channel: in.Channel, State: "missing"}, nil

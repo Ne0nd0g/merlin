@@ -732,7 +732,15 @@ func (s *Service) Handle(origin uuid.UUID, job wire.Job) error {
 		t.begin = frame
 		t.status.TotalBytes = frame.TotalSize
 		var dest *engine.FileDestination
-		createErr := engine.CheckSpace(filepath.Dir(t.status.Destination), frame.TotalSize)
+		var createErr error
+		if t.generated {
+			// Generated artifacts use a server-owned job directory, separate from
+			// callback logs. Create it only after admission and source negotiation.
+			createErr = os.MkdirAll(filepath.Dir(t.status.Destination), 0700)
+		}
+		if createErr == nil {
+			createErr = engine.CheckSpace(filepath.Dir(t.status.Destination), frame.TotalSize)
+		}
 		if createErr == nil {
 			dest, createErr = engine.NewFileDestination(t.status.Destination)
 		}
@@ -825,12 +833,12 @@ func (s *Service) adoptGenerated(origin uuid.UUID, job wire.Job, frame wire.Tran
 		return nil, fmt.Errorf("generated transfer binding rejected")
 	}
 	name := filepath.Base(strings.ReplaceAll(frame.Source, "\\", "/"))
-	if name == "." || name == "/" || name == "" {
+	if name == "." || name == ".." || name == "/" || name == "" {
 		return nil, fmt.Errorf("invalid generated filename")
 	}
 	t := &entry{job: job, begin: frame, grant: make(chan struct{}), sent: true, generated: true}
 	t.job.Payload = nil
-	t.status = pb.TransferStatus{JobId: job.ID, TransferId: frame.TransferID.String(), AgentId: origin.String(), Direction: string(wire.Download), Source: frame.Source, Destination: filepath.Join(s.root, "data", "agents", origin.String(), name), State: "Queued", ChunkSize: frame.ChunkSize, TotalBytes: frame.TotalSize}
+	t.status = pb.TransferStatus{JobId: job.ID, TransferId: frame.TransferID.String(), AgentId: origin.String(), Direction: string(wire.Download), Source: frame.Source, Destination: filepath.Join(s.root, "data", "agents", origin.String(), "artifacts", original.ID(), name), State: "Queued", ChunkSize: frame.ChunkSize, TotalBytes: frame.TotalSize}
 	s.mu.Lock()
 	selected := s.defaultChunk
 	s.mu.Unlock()

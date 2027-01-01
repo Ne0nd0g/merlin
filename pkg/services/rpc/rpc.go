@@ -312,7 +312,15 @@ func (s *Service) resolveAutomationPrincipal(auth string) (automationPrincipal, 
 }
 
 // authentication resolves a password or scoped token before a unary action.
-func (s *Service) authentication(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+func (s *Service) authentication(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (result interface{}, err error) {
+	defer func() {
+		if recover() != nil {
+			// Request and panic contents can contain credentials or results.
+			slog.Error("RPC handler panic", "method", info.FullMethod)
+			result = nil
+			err = status.Error(codes.Internal, "RPC handler failed")
+		}
+	}()
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok || len(md.Get("authorization")) != 1 {
 		return nil, fmt.Errorf("access denied")
@@ -368,7 +376,13 @@ func (stream *principalServerStream) RecvMsg(message any) error {
 }
 
 // authenticationStream rejects unauthorized streams and checks each upload frame.
-func (s *Service) authenticationStream(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+func (s *Service) authenticationStream(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+	defer func() {
+		if recover() != nil {
+			slog.Error("RPC stream handler panic", "method", info.FullMethod)
+			err = status.Error(codes.Internal, "RPC handler failed")
+		}
+	}()
 	md, ok := metadata.FromIncomingContext(stream.Context())
 	if !ok || len(md.Get("authorization")) != 1 {
 		return fmt.Errorf("access denied")

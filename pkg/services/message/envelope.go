@@ -30,6 +30,14 @@ import (
 	"sync"
 )
 
+// maxRawBody preserves ordinary multi-megabyte results while placing a finite
+// ceiling on the legacy unreserved path. File envelopes retain their lower cap.
+const maxRawBody int64 = 64 << 20
+
+// ordinaryBodySlots bound concurrent legacy decoders whose bodies cannot use
+// the file-envelope reservation ledger. Busy requests retry before any read.
+var ordinaryBodySlots = make(chan struct{}, 4)
+
 // hopBudgets share a ledger across concurrent requests from one physical Agent.
 // Entries hold counters only; no file data survives a request in this map.
 var hopBudgets sync.Map
@@ -45,9 +53,24 @@ func (s *Service) HandleStream(ctx context.Context, id uuid.UUID, body io.Reader
 	scoped := *s
 	scoped.legacyAPI = false
 	scoped.budget = budgetFor(id)
-	input, err := envelope.ReadBody(ctx, scoped.budget, body, length)
+	if length < -1 || length > maxRawBody {
+		return nil, fmt.Errorf("raw request body exceeds the %d-byte limit", maxRawBody)
+	}
+	if _, err := envelope.DecodeSize(length); err != nil {
+		select {
+		case ordinaryBodySlots <- struct{}{}:
+			defer func() { <-ordinaryBodySlots }()
+		default:
+			return nil, envelope.ErrBusy
+		}
+	}
+	input, err := envelope.ReadBody(ctx, scoped.budget, io.LimitReader(body, maxRawBody+1), length)
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(input.Data)) > maxRawBody {
+		input.Release()
+		return nil, fmt.Errorf("raw request body exceeds the %d-byte limit", maxRawBody)
 	}
 	return scoped.handle(id, input)
 }

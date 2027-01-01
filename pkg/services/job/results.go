@@ -152,12 +152,21 @@ func (s *Service) retainResult(jobID string, stdout, stderr, summary string) {
 	store.records[jobID] = entry
 }
 
+// ValidateResultChannel checks request syntax without consulting job identity
+// or ownership, so missing and forbidden jobs have identical error behavior.
+func ValidateResultChannel(channel string) error {
+	if channel != "stdout" && channel != "stderr" && channel != "summary" {
+		return fmt.Errorf("result channel must be stdout, stderr or summary")
+	}
+	return nil
+}
+
 // GetResult returns a read-only view of the retained job's specified output
 // channel. It never polls, changes or submits an Agent job.
 func (s *Service) GetResult(jobID, channel string, offset uint64, maximum uint32) (ResultChunk, error) {
 	chunk := ResultChunk{JobID: jobID, Channel: channel}
-	if channel != "stdout" && channel != "stderr" && channel != "summary" {
-		return chunk, fmt.Errorf("result channel must be stdout, stderr or summary")
+	if err := ValidateResultChannel(channel); err != nil {
+		return chunk, err
 	}
 	info, err := s.jobRepo.GetInfo(jobID)
 	if err != nil {

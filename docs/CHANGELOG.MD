@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Enforce both callback identities for linking and unlinking, including arbitrary-command aliases; listener-restricted automation tokens can manage permitted existing listeners but cannot create new identities.
+- Return identical missing-job behavior for forbidden and absent results, including invalid channel requests on gRPC and MCP.
+- Reject unverified, foreign-owner and mismatched-origin job results before logging, publication or completion; keep job tokens out of validation errors.
+- Correct arbitrary-command argument indexing and contain RPC handler panics without exposing request contents.
+- Preserve established callback enrollment on malformed recovery traffic and require an existing route for empty peer refreshes. Recover a genuinely stale enrollment by explicitly removing the callback before re-registration.
+- Bound raw Agent request bodies to 64 MiB, apply backpressure to unreserved legacy decoders, and reject padding above 1 MiB before metadata changes, tasking or response allocation.
+- Store generated artifacts below a server-owned per-job directory so callback-selected filenames cannot replace the callback audit log.
 - Upgrade gRPC to v1.86.0 to address [GHSA-c8wq-grc8-qgrw](https://github.com/grpc/grpc-go/security/advisories/GHSA-c8wq-grc8-qgrw) in the file-transfer compatibility tap.
 - Prevent a concurrent Agent-map read/write crash when Agent check-ins overlap repository lookups.
 - End-to-end regression tests now resolve released Agent dependencies without a sibling checkout, removing stale vulnerable test dependencies.

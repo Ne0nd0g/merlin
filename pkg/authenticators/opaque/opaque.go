@@ -53,6 +53,10 @@ var key = gopaque.CryptoDefault.NewKey(nil)
 // Stored here until the agent is full authenticated, added to the agent structure, and then removed from the map
 var servers = sync.Map{}
 
+// authenticationMu serializes enrollment and authentication state transitions
+// so registration cannot race an existing callback's establishment.
+var authenticationMu sync.Mutex
+
 // out is a map where the Agent ID is the key and value is an outgoing opaque.Opaque message
 var out = sync.Map{}
 
@@ -125,8 +129,29 @@ func (a *Authenticator) Authenticate(id uuid.UUID, data interface{}) (msg messag
 	return
 }
 
+// allowRegistration preserves registration retries before authentication but
+// requires operator recovery before replacing an established callback identity.
+func (a *Authenticator) allowRegistration(id uuid.UUID) error {
+	if !a.agentService.Exist(id) {
+		return nil
+	}
+	current, err := a.agentService.Agent(id)
+	if err != nil {
+		return err
+	}
+	if current.Authenticated() || len(current.Secret()) != 0 {
+		return fmt.Errorf("callback enrollment already exists; operator recovery required")
+	}
+	return nil
+}
+
 // registrationInit is used to register an agent leveraging the OPAQUE Password Authenticated Key Exchange (PAKE) protocol
 func (a *Authenticator) registrationInit(agentID uuid.UUID, o opaque.Opaque, opaqueServerKey kyber.Scalar) (opaque.Opaque, error) {
+	authenticationMu.Lock()
+	defer authenticationMu.Unlock()
+	if err := a.allowRegistration(agentID); err != nil {
+		return opaque.Opaque{}, err
+	}
 	slog.Log(context.Background(), logging.LevelTrace, "entering into function", "ID", agentID, "opaque", o, "opaqueServerKey", opaqueServerKey)
 	defer slog.Log(context.Background(), logging.LevelTrace, "leaving function")
 	slog.Debug(fmt.Sprintf("Received new agent OPAQUE user registration initialization from %s", agentID))
@@ -147,6 +172,11 @@ func (a *Authenticator) registrationInit(agentID uuid.UUID, o opaque.Opaque, opa
 
 // registrationComplete is used to complete OPAQUE user registration and store the encrypted envelope EnvU
 func (a *Authenticator) registrationComplete(agentID uuid.UUID, o opaque.Opaque) (opaque.Opaque, error) {
+	authenticationMu.Lock()
+	defer authenticationMu.Unlock()
+	if err := a.allowRegistration(agentID); err != nil {
+		return opaque.Opaque{}, err
+	}
 	if core.Debug {
 		slog.Debug(fmt.Sprintf("Entering into opaque.registrationComplete function for agent %s...", agentID))
 	}
@@ -197,6 +227,8 @@ func (a *Authenticator) registrationComplete(agentID uuid.UUID, o opaque.Opaque)
 
 // authenticateInit is used to authenticate an agent leveraging the OPAQUE Password Authenticated Key Exchange (PAKE) protocol and pre-shared key
 func (a *Authenticator) authenticateInit(agentID uuid.UUID, o opaque.Opaque) (opaque.Opaque, error) {
+	authenticationMu.Lock()
+	defer authenticationMu.Unlock()
 	if core.Debug {
 		slog.Debug(fmt.Sprintf("Entering into opaque.authenticateInit function for agent %s...", agentID))
 	}
@@ -240,6 +272,8 @@ func (a *Authenticator) authenticateInit(agentID uuid.UUID, o opaque.Opaque) (op
 
 // authenticateComplete is used to receive the OPAQUE UserAuthComplete
 func (a *Authenticator) authenticateComplete(agentID uuid.UUID, o opaque.Opaque) error {
+	authenticationMu.Lock()
+	defer authenticationMu.Unlock()
 	if core.Debug {
 		slog.Debug(fmt.Sprintf("Entering into opaque.authenticateComplete() function for agent %s...", agentID))
 	}

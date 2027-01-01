@@ -40,6 +40,18 @@ import (
 	groupMemory "github.com/Ne0nd0g/merlin/v2/pkg/group/memory"
 )
 
+// MaxPadding caps callback-controlled response padding at one MiB. The same
+// bound applies to reported metadata, operator tasking and response construction.
+const MaxPadding = 1 << 20
+
+// ValidatePadding rejects unsafe values rather than changing their meaning.
+func ValidatePadding(padding int) error {
+	if padding < 0 || padding > MaxPadding {
+		return fmt.Errorf("padding must be between 0 and %d bytes", MaxPadding)
+	}
+	return nil
+}
+
 // Service holds references to repositories to manage Agent objects or Group objects
 type Service struct {
 	agentRepo agents.Repository
@@ -255,6 +267,9 @@ func (s *Service) Update(agent agents.Agent) error {
 // UpdateAgentInfo replaces an existing Agent's embedded Build, Comms, Host, and Process structures
 // This is typically used after initial checkin or when the Agent has a configuration change
 func (s *Service) UpdateAgentInfo(id uuid.UUID, info messages.AgentInfo) (err error) {
+	if err = ValidatePadding(info.PaddingMax); err != nil {
+		return err
+	}
 	agent, err := s.Agent(id)
 	if err != nil {
 		return err
