@@ -38,6 +38,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// TestSecurityListenerCreationHonorsResourceBounds verifies that listener-bound tokens cannot create
+// an unbounded identity while permitted operations remain available.
 func TestSecurityListenerCreationHonorsResourceBounds(t *testing.T) {
 	id := uuid.NewString()
 	s := &Server{}
@@ -59,6 +61,8 @@ func TestSecurityListenerCreationHonorsResourceBounds(t *testing.T) {
 	}
 }
 
+// TestSecurityCallbackRelationshipsCheckBothIDs verifies authorization of both callbacks for link and
+// unlink operations, including command aliases.
 func TestSecurityCallbackRelationshipsCheckBothIDs(t *testing.T) {
 	a, b := uuid.NewString(), uuid.NewString()
 	s := &Server{}
@@ -86,6 +90,7 @@ func TestSecurityCallbackRelationshipsCheckBothIDs(t *testing.T) {
 	}
 }
 
+// securityRPCFixture creates an isolated server with two callbacks for cross-callback policy checks.
 func securityRPCFixture(t *testing.T) (*Server, []uuid.UUID) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -103,6 +108,8 @@ func securityRPCFixture(t *testing.T) (*Server, []uuid.UUID) {
 	return s, ids
 }
 
+// TestSecurityResultLookupMasksHiddenJobsConsistently verifies equivalent hidden and missing job
+// responses and errors through gRPC and MCP.
 func TestSecurityResultLookupMasksHiddenJobsConsistently(t *testing.T) {
 	s, ids := securityRPCFixture(t)
 	task := &wire.Job{Type: wire.CONTROL, Payload: wire.Command{Command: "agentInfo"}}
@@ -148,6 +155,8 @@ func TestSecurityResultLookupMasksHiddenJobsConsistently(t *testing.T) {
 	}
 }
 
+// TestSecurityAnyUsesTheFirstCommandArgument verifies command and argument preservation and safe
+// rejection of absent commands.
 func TestSecurityAnyUsesTheFirstCommandArgument(t *testing.T) {
 	s, ids := securityRPCFixture(t)
 	previous := service
@@ -203,8 +212,11 @@ type securityServerStream struct {
 	ctx context.Context
 }
 
+// Context supplies the fixture metadata context without requiring a live transport.
 func (s securityServerStream) Context() context.Context { return s.ctx }
 
+// TestSecurityRPCContainsHandlerPanics verifies generic Internal errors for unary and streaming panics
+// while preserving normal password responses.
 func TestSecurityRPCContainsHandlerPanics(t *testing.T) {
 	s := &Service{rpcServer: &Server{}, password: "test-password"}
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "test-password"))

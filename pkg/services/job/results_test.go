@@ -31,6 +31,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestJobResultChunksAndStates verifies bounded output chunks and pending, complete, and missing
+// result states.
 func TestJobResultChunksAndStates(t *testing.T) {
 	repository := memory.NewRepository()
 	s := &Service{jobRepo: repository}
@@ -68,6 +70,8 @@ func TestJobResultChunksAndStates(t *testing.T) {
 	}
 }
 
+// TestJobResultStorageFailureIsExplicit verifies that a spool write failure remains visible as an
+// unavailable result.
 func TestJobResultStorageFailureIsExplicit(t *testing.T) {
 	repository := memory.NewRepository()
 	s := &Service{jobRepo: repository}

@@ -33,6 +33,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestSecurityGeneratedArtifactCannotReplaceCallbackLog verifies that a generated log.txt transfer
+// preserves the callback log inode, contents, and future appends.
 func TestSecurityGeneratedArtifactCannotReplaceCallbackLog(t *testing.T) {
 	s, id := fixtureService(t)
 	original := info.NewInfo(id, wire.MODULE.String(), "minidump benign-test-producer")

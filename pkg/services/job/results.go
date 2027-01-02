@@ -96,6 +96,8 @@ func (s *Service) ConfigureResults(root string) error {
 	return nil
 }
 
+// resultFileBase hashes a job ID into a fixed-length spool filename without interpreting the ID as a
+// path.
 func resultFileBase(jobID string) string {
 	hash := sha256.Sum256([]byte(jobID))
 	return hex.EncodeToString(hash[:])

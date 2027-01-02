@@ -31,6 +31,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// securityRegistration creates a fresh client-side OPAQUE registration request for the supplied
+// callback ID.
 func securityRegistration(t *testing.T, id uuid.UUID) (*gopaque.UserRegister, wire.Opaque) {
 	t.Helper()
 	user := gopaque.NewUserRegister(gopaque.CryptoDefault, id[:], nil)
@@ -41,6 +43,8 @@ func securityRegistration(t *testing.T, id uuid.UUID) (*gopaque.UserRegister, wi
 	return user, wire.Opaque{Type: wire.RegInit, Payload: payload}
 }
 
+// TestSecurityRegistrationCannotReplaceAnEstablishedCallback verifies that registration cannot
+// overwrite an authenticated identity.
 func TestSecurityRegistrationCannotReplaceAnEstablishedCallback(t *testing.T) {
 	t.Chdir(t.TempDir())
 	a, err := NewAuthenticator()
@@ -71,6 +75,8 @@ func TestSecurityRegistrationCannotReplaceAnEstablishedCallback(t *testing.T) {
 	}
 }
 
+// TestSecurityRegistrationCompletionRechecksIdentity verifies that completion rejects an identity
+// established after registration began.
 func TestSecurityRegistrationCompletionRechecksIdentity(t *testing.T) {
 	t.Chdir(t.TempDir())
 	a, err := NewAuthenticator()
@@ -113,6 +119,8 @@ func TestSecurityRegistrationCompletionRechecksIdentity(t *testing.T) {
 	}
 }
 
+// TestSecurityFreshRegistrationRemainsAvailable verifies that the identity guard preserves enrollment
+// of a new callback.
 func TestSecurityFreshRegistrationRemainsAvailable(t *testing.T) {
 	t.Chdir(t.TempDir())
 	a, err := NewAuthenticator()

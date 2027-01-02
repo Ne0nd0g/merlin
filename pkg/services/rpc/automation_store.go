@@ -76,6 +76,8 @@ var allowedAutomationScopes = map[string]bool{
 	"tunnels.read": true, "tunnels.write": true,
 }
 
+// openAutomationStore loads a private, versioned token index and rejects malformed records.
+// A missing file starts an empty store without creating it until the first mutation.
 func openAutomationStore(path string) (*automationStore, error) {
 	store := &automationStore{path: path, records: make(map[string]automationRecord)}
 	info, err := os.Lstat(path)
@@ -105,6 +107,8 @@ func openAutomationStore(path string) (*automationStore, error) {
 	return store, nil
 }
 
+// validAutomationRecord checks the persisted identity, verifier encoding, lifetime, grants, and
+// resource IDs before a record is accepted.
 func validAutomationRecord(record automationRecord) bool {
 	if _, err := uuid.Parse(record.ID); err != nil || record.Label == "" || record.ExpiresUnix <= record.CreatedUnix {
 		return false
@@ -131,6 +135,7 @@ func validAutomationRecord(record automationRecord) bool {
 	return true
 }
 
+// normalizedScopes validates a nonempty grant list and returns its sorted, unique scope names.
 func normalizedScopes(scopes []string) ([]string, error) {
 	unique := make(map[string]bool)
 	for _, scope := range scopes {
@@ -150,6 +155,7 @@ func normalizedScopes(scopes []string) ([]string, error) {
 	return result, nil
 }
 
+// normalizedIDs validates resource UUIDs and returns their sorted, unique canonical forms.
 func normalizedIDs(ids []string) ([]string, error) {
 	unique := make(map[string]bool)
 	for _, value := range ids {
@@ -215,6 +221,8 @@ func (store *automationStore) create(label string, scopes, callbacks, listeners 
 	return record, secret, nil
 }
 
+// verify authenticates an unexpired, unrevoked bearer secret against its stored verifier with a
+// constant-time digest comparison.
 func (store *automationStore) verify(secret string) (automationRecord, bool) {
 	parts := strings.SplitN(secret, "_", 3)
 	if len(parts) != 3 || parts[0] != "mt" {
@@ -237,6 +245,7 @@ func (store *automationStore) verify(secret string) (automationRecord, bool) {
 	return record, true
 }
 
+// active rechecks token expiry and revocation by ID for an already-authenticated stream.
 func (store *automationStore) active(id string) bool {
 	store.mu.RLock()
 	record, exists := store.records[id]
@@ -244,6 +253,7 @@ func (store *automationStore) active(id string) bool {
 	return exists && !record.Revoked && time.Now().Unix() < record.ExpiresUnix
 }
 
+// list returns token records in stable ID order for the password-only metadata listing.
 func (store *automationStore) list() []automationRecord {
 	store.mu.RLock()
 	defer store.mu.RUnlock()
@@ -255,6 +265,8 @@ func (store *automationStore) list() []automationRecord {
 	return result
 }
 
+// revoke persists a token revocation before replacing the in-memory index and succeeds if the token is
+// already revoked.
 func (store *automationStore) revoke(id string) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
@@ -278,6 +290,8 @@ func (store *automationStore) revoke(id string) error {
 	return nil
 }
 
+// save atomically replaces the private token file with a sorted snapshot.
+// The caller holds the store write lock and updates memory only after persistence succeeds.
 func (store *automationStore) save(records map[string]automationRecord) error {
 	directory := filepath.Dir(store.path)
 	if err := os.MkdirAll(directory, 0700); err != nil {

@@ -30,6 +30,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestSecurityAgentInfoRejectsUnsafePaddingBeforeMutation verifies that invalid padding leaves
+// callback state unchanged.
 func TestSecurityAgentInfoRejectsUnsafePaddingBeforeMutation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	s := NewAgentService()

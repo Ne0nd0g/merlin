@@ -53,6 +53,8 @@ type mcpResultInput struct {
 	MaxBytes uint32 `json:"max_bytes,omitempty" jsonschema:"Maximum bytes, up to 262144"`
 }
 
+// protoOutput converts a protobuf response into structured MCP output while retaining protobuf field
+// names.
 func protoOutput(message proto.Message) (map[string]any, error) {
 	encoded, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(message)
 	if err != nil {
@@ -65,6 +67,7 @@ func protoOutput(message proto.Message) (map[string]any, error) {
 	return output, nil
 }
 
+// addReadTool registers a typed MCP read handler and returns its structured output through the SDK.
 func addReadTool[In any](server *mcp.Server, name, description string, handler func(context.Context, In) (map[string]any, error)) {
 	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description},
 		func(ctx context.Context, _ *mcp.CallToolRequest, input In) (*mcp.CallToolResult, map[string]any, error) {
@@ -73,6 +76,8 @@ func addReadTool[In any](server *mcp.Server, name, description string, handler f
 		})
 }
 
+// mcpRead applies the shared RPC policy and response filtering to a read handler before exposing its
+// protobuf result through MCP.
 func (s *Service) mcpRead(ctx context.Context, principal automationPrincipal, method string, request any, call func(context.Context) (any, error)) (map[string]any, error) {
 	if err := s.rpcServer.authorizeRPC(principal, method, request); err != nil {
 		return nil, err
@@ -185,6 +190,8 @@ func (s *Service) automationMCPHandler() http.Handler {
 	})
 }
 
+// startAutomationMCP binds the authenticated MCP handler to a literal loopback IP.
+// It returns the HTTP server and listener for Run to serve and close.
 func (s *Service) startAutomationMCP() (*http.Server, net.Listener, error) {
 	host, _, err := net.SplitHostPort(s.mcpAddr)
 	if err != nil {

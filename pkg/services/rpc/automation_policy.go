@@ -43,6 +43,7 @@ type automationPrincipal struct {
 	listeners map[string]bool
 }
 
+// principalFromRecord snapshots a token record into grant and resource lookup sets for one request.
 func principalFromRecord(record automationRecord) automationPrincipal {
 	p := automationPrincipal{id: record.ID, grants: make(map[string]bool), callbacks: make(map[string]bool), listeners: make(map[string]bool)}
 	for _, scope := range record.Scopes {
@@ -57,13 +58,18 @@ func principalFromRecord(record automationRecord) automationPrincipal {
 	return p
 }
 
+// principalFromContext returns the request identity, or an identity with no permissions when none is
+// attached.
 func principalFromContext(ctx context.Context) automationPrincipal {
 	p, _ := ctx.Value(automationPrincipalKey{}).(automationPrincipal)
 	return p
 }
 
+// has reports whether the principal has full password access or the named token grant.
 func (p automationPrincipal) has(scope string) bool { return p.full || p.grants[scope] }
 
+// permittedID treats empty bounds as unrestricted and otherwise requires a valid UUID present in the
+// resource set.
 func permittedID(bounds map[string]bool, id string) bool {
 	if len(bounds) == 0 {
 		return true
@@ -72,9 +78,13 @@ func permittedID(bounds map[string]bool, id string) bool {
 	return err == nil && bounds[parsed.String()]
 }
 
+// callback reports whether the principal may access the supplied callback ID.
 func (p automationPrincipal) callback(id string) bool { return p.full || permittedID(p.callbacks, id) }
+
+// listener reports whether the principal may access the supplied listener ID.
 func (p automationPrincipal) listener(id string) bool { return p.full || permittedID(p.listeners, id) }
 
+// automationDenied returns a generic permission error without exposing resource or credential details.
 func automationDenied() error { return status.Error(codes.PermissionDenied, "access denied") }
 
 // rpcPermissions explicitly classifies every public RPC. A missing entry is
@@ -107,6 +117,7 @@ var rpcPermissions = func() map[string][]string {
 	return permissions
 }()
 
+// methodName removes the Merlin service prefix from a fully qualified gRPC method name.
 func methodName(fullMethod string) string {
 	return strings.TrimPrefix(fullMethod, "/rpc.Merlin/")
 }
@@ -353,6 +364,8 @@ func (s *Server) filterRPCResponse(p automationPrincipal, method string, respons
 	return response, nil
 }
 
+// safeCommandSummary returns only the command name so token-facing job metadata omits potentially
+// sensitive arguments.
 func safeCommandSummary(command string) string {
 	fields := strings.Fields(command)
 	if len(fields) == 0 {

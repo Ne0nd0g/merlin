@@ -33,6 +33,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestSecurityOrdinaryResultsRequireTokenOwnerAndOrigin verifies that invalid tokens and mismatched
+// callbacks cannot publish or complete a job.
 func TestSecurityOrdinaryResultsRequireTokenOwnerAndOrigin(t *testing.T) {
 	t.Chdir(t.TempDir())
 	s := NewJobService()
@@ -118,6 +120,8 @@ func TestSecurityOrdinaryResultsRequireTokenOwnerAndOrigin(t *testing.T) {
 	}
 }
 
+// TestSecurityPaddingCommandsRejectUnsafeBounds verifies that invalid padding is rejected before a
+// task is queued.
 func TestSecurityPaddingCommandsRejectUnsafeBounds(t *testing.T) {
 	t.Chdir(t.TempDir())
 	s := NewJobService()

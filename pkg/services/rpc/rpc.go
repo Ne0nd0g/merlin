@@ -299,6 +299,9 @@ func (s *Server) Socks(ctx context.Context, in *pb.AgentCMD) (msg *pb.Message, e
 
 /* SERVICE */
 
+// resolveAutomationPrincipal gives the exact legacy password full access before checking a scoped
+// bearer token.
+// Invalid, expired, or revoked credentials return the same generic denial.
 func (s *Service) resolveAutomationPrincipal(auth string) (automationPrincipal, error) {
 	if auth == s.password {
 		return automationPrincipal{full: true}, nil
@@ -350,8 +353,12 @@ type principalServerStream struct {
 	method    string
 }
 
+// Context exposes the authenticated request context to the stream handler.
 func (stream *principalServerStream) Context() context.Context { return stream.ctx }
 
+// RecvMsg rechecks token expiry, revocation, and upload callback bounds after receiving each stream
+// message.
+// Password-authenticated streams retain their existing behavior.
 func (stream *principalServerStream) RecvMsg(message any) error {
 	if err := stream.ServerStream.RecvMsg(message); err != nil {
 		return err

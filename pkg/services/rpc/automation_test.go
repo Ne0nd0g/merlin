@@ -48,12 +48,16 @@ type automationTestTransport struct {
 	secret string
 }
 
+// RoundTrip adds the fixture bearer credential to a cloned request without mutating the caller's
+// headers.
 func (transport automationTestTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	copy := request.Clone(request.Context())
 	copy.Header.Set("Authorization", "Bearer "+transport.secret)
 	return transport.base.RoundTrip(copy)
 }
 
+// TestAutomationPolicyCoversEveryRPC verifies that every protobuf method has an explicit token-policy
+// classification.
 func TestAutomationPolicyCoversEveryRPC(t *testing.T) {
 	service := pb.File_pkg_rpc_rpc_proto.Services().ByName(protoreflect.Name("Merlin"))
 	if service == nil {
@@ -81,6 +85,8 @@ func TestAutomationPolicyCoversEveryRPC(t *testing.T) {
 	}
 }
 
+// TestAutomationTokenStoreIssueAndRevoke verifies private verifier-only persistence, expiry checks,
+// and token revocation.
 func TestAutomationTokenStoreIssueAndRevoke(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tokens.json")
 	store, err := openAutomationStore(path)
@@ -138,6 +144,8 @@ func TestAutomationTokenStoreIssueAndRevoke(t *testing.T) {
 	}
 }
 
+// TestAutomationObjectFilterAndSecretProjection verifies job filtering, callback bounds, and
+// listener-secret redaction.
 func TestAutomationObjectFilterAndSecretProjection(t *testing.T) {
 	allowed, other := uuid.NewString(), uuid.NewString()
 	p := principalFromRecord(automationRecord{Scopes: []string{"callbacks.read", "listeners.read", "jobs.read"}, CallbackIDs: []string{allowed}, ListenerIDs: []string{allowed}})
@@ -165,6 +173,8 @@ func TestAutomationObjectFilterAndSecretProjection(t *testing.T) {
 	}
 }
 
+// TestAutomationMCPReadToolsUseTokenPolicy verifies the scoped HTTP tool catalog, invocation policy,
+// origin rejection, and revocation.
 func TestAutomationMCPReadToolsUseTokenPolicy(t *testing.T) {
 	store, err := openAutomationStore(filepath.Join(t.TempDir(), "tokens.json"))
 	if err != nil {
@@ -222,6 +232,8 @@ func TestAutomationMCPReadToolsUseTokenPolicy(t *testing.T) {
 	}
 }
 
+// TestAutomationGRPCPasswordAndReadToken verifies password compatibility and separates scoped listing,
+// result reads, tasking, and token management over gRPC.
 func TestAutomationGRPCPasswordAndReadToken(t *testing.T) {
 	t.Chdir(t.TempDir())
 	store, err := openAutomationStore(filepath.Join(t.TempDir(), "tokens.json"))

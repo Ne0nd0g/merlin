@@ -25,12 +25,16 @@ type smokeBearerTransport struct {
 	secret string
 }
 
+// RoundTrip adds the scoped smoke credential to a cloned MCP request while keeping the secret out of
+// command arguments.
 func (t smokeBearerTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	copy := request.Clone(request.Context())
 	copy.Header.Set("Authorization", "Bearer "+t.secret)
 	return http.DefaultTransport.RoundTrip(copy)
 }
 
+// runOperatorAccess checks password CLI compatibility, scoped gRPC and MCP reads, callback isolation,
+// and token revocation against the local server.
 func runOperatorAccess(ctx context.Context, allowed, listenerID string) error {
 	other, stop, err := launchAgent(ctx, transports[0], "/two")
 	if err != nil {

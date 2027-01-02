@@ -35,6 +35,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestSecurityMalformedRecoveryPreservesEstablishedIdentity verifies that undecodable traffic cannot
+// reset authentication or move a callback to another listener.
 func TestSecurityMalformedRecoveryPreservesEstablishedIdentity(t *testing.T) {
 	s, ids := envelopeService(t)
 	original, err := s.agentService.Agent(ids[0])
@@ -65,6 +67,8 @@ func TestSecurityMalformedRecoveryPreservesEstablishedIdentity(t *testing.T) {
 	}
 }
 
+// TestSecurityEmptyDelegateRequiresExistingRelationship verifies that only child-authenticated traffic
+// can establish a route and an existing route permits empty refreshes.
 func TestSecurityEmptyDelegateRequiresExistingRelationship(t *testing.T) {
 	s, ids := envelopeService(t)
 	for _, id := range ids {
@@ -111,6 +115,7 @@ type securityBodyReader struct {
 	calls           int
 }
 
+// Read produces zero-filled fixture bytes while recording how much input the decoder consumes.
 func (r *securityBodyReader) Read(p []byte) (int, error) {
 	r.calls++
 	if r.remaining == 0 {
@@ -126,6 +131,8 @@ func (r *securityBodyReader) Read(p []byte) (int, error) {
 	return int(n), nil
 }
 
+// TestSecurityRawBodiesHaveAnExplicitMaximum verifies rejection of oversized bodies before an
+// unbounded read can occur.
 func TestSecurityRawBodiesHaveAnExplicitMaximum(t *testing.T) {
 	s, ids := envelopeService(t)
 	const maximum = int64(64 << 20)
@@ -145,6 +152,8 @@ func TestSecurityRawBodiesHaveAnExplicitMaximum(t *testing.T) {
 	}
 }
 
+// TestSecurityLargeOrdinaryCheckinStillWorks verifies that the body limit preserves valid
+// multi-megabyte check-ins with known or unknown lengths.
 func TestSecurityLargeOrdinaryCheckinStillWorks(t *testing.T) {
 	s, ids := envelopeService(t)
 	if _, err := s.jobService.Add(ids[0], "agentInfo", nil); err != nil {
@@ -166,6 +175,8 @@ func TestSecurityLargeOrdinaryCheckinStillWorks(t *testing.T) {
 	}
 }
 
+// TestSecurityConstructionRejectsStoredUnsafePadding verifies that response construction checks stored
+// padding before allocation.
 func TestSecurityConstructionRejectsStoredUnsafePadding(t *testing.T) {
 	s, ids := envelopeService(t)
 	if err := s.agentService.UpdateComms(ids[0], agents.Comms{Padding: 1048577}); err != nil {
@@ -189,6 +200,7 @@ type securityBlockingReader struct {
 	started bool
 }
 
+// Read holds a decoder slot until the fixture releases it and signals entry only once.
 func (r *securityBlockingReader) Read([]byte) (int, error) {
 	if !r.started {
 		r.started = true
@@ -198,6 +210,8 @@ func (r *securityBlockingReader) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
+// TestSecurityUnreservedBodiesApplyBackpressure verifies that occupied legacy decoder slots reject
+// another body before reading it.
 func TestSecurityUnreservedBodiesApplyBackpressure(t *testing.T) {
 	s, ids := envelopeService(t)
 	entered, release, done := make(chan struct{}, 4), make(chan struct{}), make(chan struct{}, 4)
@@ -234,6 +248,8 @@ func TestSecurityUnreservedBodiesApplyBackpressure(t *testing.T) {
 	}
 }
 
+// TestSecurityMalformedDelegateCannotResetOrClaimKnownChild verifies that undecodable delegated
+// traffic cannot reset a child identity or claim its route.
 func TestSecurityMalformedDelegateCannotResetOrClaimKnownChild(t *testing.T) {
 	s, ids := envelopeService(t)
 	child, err := s.agentService.Agent(ids[1])
