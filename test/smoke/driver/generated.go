@@ -36,7 +36,7 @@ func runGeneratedFile(ctx context.Context, t transport, agentID string) error {
 	if err := recordCase(transferCase{ID: "generated-controls", Protocol: t.name, Agent: agentID, Issued: true, Outcome: "PASS"}); err != nil {
 		return err
 	}
-	row := transferCase{ID: "generated-file", Protocol: t.name, Agent: agentID, Size: 4 << 20, Destination: filepath.Join(workdir, "data", "agents", agentID, "generated-fixture.bin")}
+	row := transferCase{ID: "generated-file", Protocol: t.name, Agent: agentID, Size: 4 << 20}
 	row.Source = filepath.Join(workdir, "generated-owned-source.bin")
 	if err := writeFixture(row.Source, row.Size); err != nil {
 		return finishBehaviorRow(&row, err)
@@ -77,6 +77,7 @@ func runGeneratedFile(ctx context.Context, t transport, agentID string) error {
 	if row.Job == "" {
 		return finishBehaviorRow(&row, fmt.Errorf("generated module returned no job ID"))
 	}
+	row.Destination = filepath.Join(workdir, "data", "agents", agentID, "artifacts", row.Job, "generated-fixture.bin")
 	if waitFor(ctx, func() (string, bool) {
 		_, e := client.GetTransfer(ctx, &pb.ID{Id: row.Job})
 		return row.Job, e == nil
